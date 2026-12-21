@@ -792,6 +792,18 @@
                 .replace(/'/g, '&#39;');
         }
 
+        let toastTimer = null;
+        function showToast(message) {
+            const box = document.getElementById('toast-box');
+            if (!box) return;
+            box.textContent = String(message || '');
+            box.classList.remove('hidden');
+            if (toastTimer) clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                box.classList.add('hidden');
+            }, 3200);
+        }
+
         function formatAIMarkdown(str) {
             let safe = escapeHtml(str || '');
             // Chuyển **in đậm** và *in nghiêng* thành thẻ HTML sạch
