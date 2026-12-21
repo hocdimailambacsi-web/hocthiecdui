@@ -1,0 +1,1819 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SnapCard AI - Flashcard Thông Minh Từ Trang Sách</title>
+    <!-- Tải Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            background-color: #F8FAFC;
+            color: #0F172A;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+        /* Hiệu ứng lật thẻ 3D */
+        .perspective-1000 {
+            perspective: 1000px;
+        }
+        .transform-style-3d {
+            transform-style: preserve-3d;
+            transition: transform 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .rotate-y-180 {
+            transform: rotateY(180deg);
+        }
+        .backface-hidden {
+            backface-visibility: hidden;
+            -webkit-backface-visibility: hidden;
+        }
+        /* Canvas vẽ ô che vùng ảnh */
+        .occ-canvas {
+            touch-action: none;
+            cursor: crosshair;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        /* Thanh cuộn tinh gọn */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #CBD5E1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94A3B8;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- THANH ĐIỀU HƯỚNG CHÍNH -->
+    <header class="sticky top-0 z-30 bg-white/90 backdrop-blur border-b border-slate-200">
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5 cursor-pointer" onclick="switchTab('decks')">
+                <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold text-lg shadow-sm">
+                    S
+                </div>
+                <div class="leading-tight">
+                    <div class="font-bold text-slate-900 text-base tracking-tight">SnapCard AI</div>
+                    <div class="text-[11px] text-slate-500 hidden sm:block">Ôn tập thông minh từ trang sách</div>
+                </div>
+            </div>
+
+            <nav class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+                <button id="nav-decks" onclick="switchTab('decks')" class="px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition">
+                    Bộ thẻ
+                </button>
+                <button id="nav-create" onclick="switchTab('create')" class="px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition">
+                    Chụp &amp; Tạo
+                </button>
+                <button id="nav-sync" onclick="switchTab('sync')" class="px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition">
+                    Cài đặt / Đồng bộ
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <!-- NỘI DUNG CHÍNH -->
+    <main class="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6">
+
+        <!-- THÔNG BÁO TOAST -->
+        <div id="toast-box" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium shadow-lg max-w-[90vw] text-center"></div>
+
+        <!-- =========================================
+             TAB 1: BỘ THẺ (DASHBOARD)
+             ========================================= -->
+        <section id="tab-decks" class="space-y-6">
+            <!-- Thống kê nhanh -->
+            <div class="grid grid-cols-3 gap-3 sm:gap-4">
+                <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+                    <div class="text-xs font-medium text-slate-500">Tổng số thẻ</div>
+                    <div id="stat-total-cards" class="text-2xl sm:text-3xl font-bold text-slate-900 mt-1">0</div>
+                </div>
+                <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+                    <div class="text-xs font-medium text-slate-500">Đến hạn hôm nay</div>
+                    <div id="stat-due-cards" class="text-2xl sm:text-3xl font-bold text-indigo-600 mt-1">0</div>
+                </div>
+                <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+                    <div class="text-xs font-medium text-slate-500">Số môn học</div>
+                    <div id="stat-total-subjects" class="text-2xl sm:text-3xl font-bold text-emerald-600 mt-1">0</div>
+                </div>
+            </div>
+
+            <!-- Thanh công cụ Dashboard -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <h1 class="text-xl font-bold text-slate-900">Danh sách bộ thẻ</h1>
+                    <p class="text-sm text-slate-500">Chọn từng bộ để ôn riêng hoặc gom nhiều môn để ôn xen kẽ theo cụm.</p>
+                </div>
+                <button onclick="openClusterModal()" class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-sm transition">
+                    <span>Ôn tổng hợp theo cụm môn</span>
+                </button>
+            </div>
+
+            <!-- Lưới các bộ thẻ -->
+            <div id="decks-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+        </section>
+
+        <!-- =========================================
+             VIEW PHỤ: XEM / SỬA THẺ TRONG BỘ THẺ
+             ========================================= -->
+        <section id="tab-deck-detail" class="hidden space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <button onclick="switchTab('decks')" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-slate-700 text-sm font-medium hover:bg-slate-50 transition">
+                        &larr; Quay lại
+                    </button>
+                    <div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h1 id="detail-deck-name" class="text-xl font-bold text-slate-900">Tên bộ thẻ</h1>
+                            <span id="detail-deck-subject" class="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold">Môn</span>
+                        </div>
+                        <p id="detail-deck-count" class="text-xs text-slate-500 mt-0.5">0 thẻ</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="openCardModal(null)" class="px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-sm font-medium hover:bg-slate-50 transition">
+                        + Thêm thẻ
+                    </button>
+                    <button onclick="startSingleDeckStudy(currentDeckId)" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition">
+                        Ôn ngay
+                    </button>
+                </div>
+            </div>
+
+            <div id="detail-cards-list" class="space-y-3"></div>
+        </section>
+
+        <!-- =========================================
+             TAB 2: CHỤP & TẠO (CREATE)
+             ========================================= -->
+        <section id="tab-create" class="hidden max-w-3xl mx-auto space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+                <div>
+                    <h1 class="text-xl font-bold text-slate-900">Chụp &amp; Tạo Flashcard</h1>
+                    <p class="text-sm text-slate-500">Tạo hàng loạt thẻ bằng Gemini AI hoặc khoanh vùng che nhãn trên sơ đồ.</p>
+                </div>
+                <div class="inline-flex bg-slate-200/70 p-1 rounded-xl shrink-0">
+                    <button id="subtab-btn-ai" onclick="switchCreateSubTab('ai')" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-white text-slate-900 shadow-sm transition">
+                        AI từ ảnh sách
+                    </button>
+                    <button id="subtab-btn-occ" onclick="switchCreateSubTab('occ')" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 transition">
+                        🎯 Che vùng ảnh
+                    </button>
+                </div>
+            </div>
+
+            <!-- SUB-TAB 2A: AI TỪ ẢNH SÁCH -->
+            <div id="create-subtab-ai" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5">
+                <!-- Chọn bộ thẻ đích -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">Bộ thẻ đích</label>
+                        <select id="ai-target-deck" onchange="toggleAiNewDeckFields()" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30"></select>
+                    </div>
+                    <div id="ai-new-subject-wrap">
+                        <label class="block text-sm font-medium text-slate-700 mb-1">Nhãn Môn học</label>
+                        <input id="ai-deck-subject" type="text" placeholder="VD: Ngoại khoa, Giải phẫu..." class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
+                    </div>
+                </div>
+                <div id="ai-new-name-wrap">
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Tên bộ thẻ mới</label>
+                    <input id="ai-deck-name" type="text" placeholder="VD: Chăm sóc vết thương phần mềm" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
+                </div>
+
+                <!-- Khu vực chụp / tải nhiều ảnh -->
+                <div class="border-2 border-dashed border-slate-300 rounded-2xl p-6 text-center space-y-3 bg-slate-50/60">
+                    <div class="text-sm font-medium text-slate-700">Chụp trực tiếp trang sách hoặc tải nhiều ảnh cùng lúc</div>
+                    <div class="flex flex-wrap items-center justify-center gap-2">
+                        <label class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold cursor-pointer shadow-sm transition">
+                            Chụp bằng Camera sau
+                            <input type="file" accept="image/*" capture="environment" multiple onchange="handleBookImages(this.files)" class="hidden">
+                        </label>
+                        <label class="px-4 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium cursor-pointer transition">
+                            Chọn nhiều ảnh
+                            <input type="file" accept="image/*" multiple onchange="handleBookImages(this.files)" class="hidden">
+                        </label>
+                    </div>
+                    <div id="ai-images-preview" class="flex flex-wrap justify-center gap-2 pt-2"></div>
+                </div>
+
+                <!-- Tùy chọn tạo thẻ -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">Phong cách câu hỏi</label>
+                        <select id="ai-style" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
+                            <option value="Hỏi - Đáp (Basic)">Hỏi - Đáp (Basic)</option>
+                            <option value="Điền khuyết (Cloze)">Điền khuyết (Cloze)</option>
+                            <option value="Tình huống / Ứng dụng">Tình huống / Ứng dụng</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">Số lượng thẻ</label>
+                        <select id="ai-count" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
+                            <option value="5">5 thẻ</option>
+                            <option value="10" selected>10 thẻ</option>
+                            <option value="15">15 thẻ</option>
+                        </select>
+                    </div>
+                </div>
+
+                <label class="flex items-start gap-3 p-3.5 rounded-xl bg-amber-50 border border-amber-200 cursor-pointer">
+                    <input id="ai-include-contrast" type="checkbox" checked class="mt-1 w-4 h-4 accent-amber-600">
+                    <div>
+                        <div class="text-sm font-semibold text-amber-900">⚖️ Tạo thẻ Bẫy phân biệt (Contrast)</div>
+                        <div class="text-xs text-amber-800/80">Tự động phát hiện các cặp khái niệm dễ nhầm lẫn để tạo thêm thẻ so sánh A vs B.</div>
+                    </div>
+                </label>
+
+                <div class="flex flex-col sm:flex-row gap-3">
+                    <button id="btn-ai-generate" onclick="generateCardsFromAI()" class="flex-1 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-sm transition disabled:opacity-60">
+                        Tạo Flashcard bằng Gemini AI
+                    </button>
+                    <button onclick="createQuickSampleCards()" class="px-4 py-3 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-medium text-sm transition">
+                        Tạo nhanh từ văn bản mẫu
+                    </button>
+                </div>
+            </div>
+
+            <!-- SUB-TAB 2B: CHE VÙNG ẢNH (IMAGE OCCLUSION) -->
+            <div id="create-subtab-occ" class="hidden bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-base font-bold text-slate-900">Che vùng trực tiếp trên sơ đồ</h2>
+                        <p class="text-xs text-slate-500">Kéo chuột hoặc chạm tay trên ảnh để vẽ ô chữ nhật che nhãn cần nhớ.</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <label class="px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold cursor-pointer hover:bg-indigo-700 transition">
+                            Chụp sơ đồ
+                            <input type="file" accept="image/*" capture="environment" onchange="loadOcclusionImage(this.files)" class="hidden">
+                        </label>
+                        <label class="px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-medium cursor-pointer hover:bg-slate-50 transition">
+                            Tải ảnh sơ đồ
+                            <input type="file" accept="image/*" onchange="loadOcclusionImage(this.files)" class="hidden">
+                        </label>
+                    </div>
+                </div>
+
+                <div id="occ-empty" class="border-2 border-dashed border-slate-300 rounded-2xl py-10 px-4 text-center text-sm text-slate-500">
+                    Chưa có ảnh sơ đồ nào. Hãy chụp hoặc tải ảnh lên để bắt đầu vẽ ô che vùng.
+                </div>
+
+                <div id="occ-workspace" class="hidden space-y-4">
+                    <div class="rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 flex justify-center">
+                        <canvas id="occ-editor-canvas" class="occ-canvas max-w-full h-auto block"></canvas>
+                    </div>
+
+                    <div class="flex items-center justify-between text-xs">
+                        <span class="font-medium text-slate-700">Đã vẽ <strong id="occ-box-count" class="text-indigo-600">0</strong> ô che</span>
+                        <div class="flex gap-2">
+                            <button onclick="undoOccBox()" class="px-3 py-1.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50">Hoàn tác</button>
+                            <button onclick="clearOccBoxes()" class="px-3 py-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50">Xóa hết ô</button>
+                        </div>
+                    </div>
+
+                    <div id="occ-labels-container" class="space-y-2 max-h-48 overflow-y-auto pr-1"></div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-slate-100">
+                        <div>
+                            <label class="block text-xs font-medium text-slate-700 mb-1">Bộ thẻ đích</label>
+                            <select id="occ-target-deck" onchange="toggleOccNewDeckFields()" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm"></select>
+                        </div>
+                        <div id="occ-new-subject-wrap">
+                            <label class="block text-xs font-medium text-slate-700 mb-1">Nhãn Môn học</label>
+                            <input id="occ-deck-subject" type="text" placeholder="VD: Giải phẫu" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+                        </div>
+                    </div>
+                    <div id="occ-new-name-wrap">
+                        <label class="block text-xs font-medium text-slate-700 mb-1">Tên bộ thẻ mới</label>
+                        <input id="occ-deck-name" type="text" placeholder="VD: Sơ đồ giải phẫu cẳng tay" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+                    </div>
+
+                    <button onclick="saveOcclusionCards()" class="w-full py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-sm shadow-sm transition">
+                        Lưu thành thẻ Image Occlusion
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- =========================================
+             TAB 3: CÀI ĐẶT / ĐỒNG BỘ (SYNC)
+             ========================================= -->
+        <section id="tab-sync" class="hidden max-w-2xl mx-auto space-y-5">
+            <div>
+                <h1 class="text-xl font-bold text-slate-900">Cài đặt &amp; Đồng bộ dữ liệu</h1>
+                <p class="text-sm text-slate-500">Sao lưu thủ công bằng file JSON hoặc đồng bộ trực tiếp với Google Sheets qua Apps Script.</p>
+            </div>
+
+            <!-- Đồng bộ Google Apps Script -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+                <h2 class="text-base font-bold text-slate-900">Đồng bộ Google Apps Script (Google Sheets)</h2>
+                <div>
+                    <label class="block text-xs font-medium text-slate-600 mb-1">URL Web App Google Apps Script</label>
+                    <input id="gas-url-input" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button onclick="saveGasUrl()" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium transition">
+                        Lưu URL
+                    </button>
+                    <button onclick="syncPushToGas()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition">
+                        Đẩy dữ liệu lên Sheets (saveAll)
+                    </button>
+                    <button onclick="syncPullFromGas()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition">
+                        Tải từ Sheets về máy (getAll)
+                    </button>
+                </div>
+                <p id="gas-status" class="text-xs text-slate-500"></p>
+            </div>
+
+            <!-- Sao lưu JSON & Khôi phục -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+                <h2 class="text-base font-bold text-slate-900">Sao lưu &amp; Khôi phục</h2>
+                <div class="flex flex-wrap gap-2">
+                    <button onclick="exportJsonBackup()" class="px-4 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 text-sm font-medium transition">
+                        Xuất file JSON sao lưu
+                    </button>
+                    <label class="px-4 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 text-sm font-medium cursor-pointer transition">
+                        Nhập file JSON
+                        <input type="file" accept=".json,application/json" onchange="importJsonBackup(this.files)" class="hidden">
+                    </label>
+                    <button onclick="resetToSampleData()" class="px-4 py-2 rounded-xl bg-rose-50 border border-rose-200 hover:bg-rose-100 text-rose-700 text-sm font-medium transition">
+                        Khôi phục dữ liệu mẫu
+                    </button>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- =========================================
+         MÀN HÌNH ÔN TẬP (STUDY MODE TOÀN MÀN HÌNH)
+         ========================================= -->
+    <div id="study-overlay" class="hidden fixed inset-0 z-40 bg-[#F8FAFC] flex flex-col">
+        <!-- Header phiên ôn -->
+        <div class="bg-white border-b border-slate-200 px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+            <button onclick="closeStudyMode()" class="px-3 py-1.5 rounded-xl border border-slate-200 text-slate-700 text-sm font-medium hover:bg-slate-50">
+                &larr; Thoát
+            </button>
+            <div class="text-center min-w-0">
+                <div id="study-title" class="text-sm font-bold text-slate-900 truncate">Phiên ôn tập</div>
+                <div id="study-progress-text" class="text-xs text-slate-500">0 / 0</div>
+            </div>
+            <div class="w-16 text-right text-xs font-semibold text-indigo-600" id="study-percent">0%</div>
+        </div>
+
+        <!-- Thanh thứ tự môn học khi ôn theo cụm -->
+        <div id="study-cluster-pills" class="hidden bg-white/80 border-b border-slate-200 px-4 py-2 flex items-center gap-2 overflow-x-auto"></div>
+
+        <!-- Banner chuyển tiếp khi đổi môn -->
+        <div id="study-transition-banner" class="hidden bg-emerald-50 border-b border-emerald-200 px-4 py-2.5 text-center text-sm font-semibold text-emerald-800"></div>
+
+        <!-- Nội dung thẻ -->
+        <div class="flex-1 flex flex-col items-center justify-center p-4 sm:p-6 overflow-y-auto">
+            <div id="study-card-area" class="w-full max-w-2xl space-y-5">
+                <!-- Thẻ 3D -->
+                <div class="perspective-1000 w-full cursor-pointer" onclick="flipStudyCard()">
+                    <div id="study-card-inner" class="relative w-full min-h-[360px] sm:min-h-[410px] transform-style-3d">
+                        <!-- Mặt trước -->
+                        <div class="absolute inset-0 backface-hidden bg-white rounded-3xl border border-slate-200 shadow-sm p-6 sm:p-8 flex flex-col justify-between overflow-y-auto">
+                            <div class="flex items-center justify-between gap-2 flex-wrap">
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <span id="study-front-subject" class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold">Môn</span>
+                                    <span id="study-front-type" class="hidden px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-semibold">⚖️ Bẫy phân biệt</span>
+                                </div>
+                                <span class="text-xs text-slate-400 font-medium">Mặt trước</span>
+                            </div>
+
+                            <div class="my-auto py-4 text-center space-y-4">
+                                <p id="study-front-text" class="text-lg sm:text-xl font-semibold text-slate-900 leading-relaxed whitespace-pre-wrap"></p>
+                                <div id="study-front-occ-wrap" class="hidden flex justify-center">
+                                    <canvas id="study-front-occ-canvas" class="max-w-full max-h-[210px] rounded-xl border border-slate-200"></canvas>
+                                </div>
+                                <div id="study-hint-wrap" class="hidden pt-2">
+                                    <button onclick="event.stopPropagation(); toggleStudyHint();" class="px-3.5 py-1.5 rounded-full bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-xs font-semibold transition">
+                                        💡 Gợi ý
+                                    </button>
+                                    <p id="study-hint-text" class="hidden mt-2 text-sm text-amber-900 bg-amber-50/90 border border-amber-200/70 rounded-xl p-3 max-w-md mx-auto"></p>
+                                </div>
+                            </div>
+
+                            <div class="text-center text-xs text-slate-400">
+                                Chạm vào thẻ hoặc nhấn phím <kbd class="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-600">Space</kbd> để lật thẻ
+                            </div>
+                        </div>
+
+                        <!-- Mặt sau -->
+                        <div class="absolute inset-0 backface-hidden rotate-y-180 bg-white rounded-3xl border-2 border-indigo-100 shadow-md p-6 sm:p-8 flex flex-col justify-between overflow-y-auto">
+                            <div class="flex items-center justify-between gap-2 flex-wrap">
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <span id="study-back-subject" class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold">Môn</span>
+                                    <span id="study-back-type" class="hidden px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-semibold">⚖️ Bẫy phân biệt</span>
+                                </div>
+                                <span class="text-xs text-slate-400 font-medium">Mặt sau</span>
+                            </div>
+
+                            <div class="my-auto py-4 space-y-3 overflow-y-auto max-h-[260px]">
+                                <p id="study-back-text" class="text-base sm:text-lg font-medium text-slate-900 leading-relaxed whitespace-pre-wrap"></p>
+
+                                <div id="study-back-occ-wrap" class="hidden flex justify-center">
+                                    <canvas id="study-back-occ-canvas" class="max-w-full max-h-[190px] rounded-xl border border-emerald-200"></canvas>
+                                </div>
+
+                                <blockquote id="study-source-wrap" class="hidden border-l-2 border-slate-300 bg-slate-50 px-3 py-2 rounded-r-xl text-xs text-slate-600 italic">
+                                    <span class="block not-italic font-semibold text-[10px] uppercase tracking-wider text-slate-500 mb-0.5">Nguồn trang sách</span>
+                                    <span id="study-source-text"></span>
+                                </blockquote>
+
+                                <div>
+                                    <button id="btn-study-explain" onclick="event.stopPropagation(); explainCurrentStudyCard();" class="px-3.5 py-1.5 rounded-full bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-xs font-semibold transition">
+                                        🧠 Giải thích sâu / So sánh (AI)
+                                    </button>
+                                    <div id="study-explain-box" class="hidden mt-2 p-3 rounded-xl bg-indigo-50/60 border border-indigo-100 text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-wrap"></div>
+                                </div>
+                            </div>
+
+                            <div class="text-center text-xs text-slate-400">
+                                Chọn mức độ ghi nhớ bên dưới (phím 1–4)
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 4 Nút đánh giá SM-2 -->
+                <div id="study-rating-bar" class="grid grid-cols-4 gap-2 sm:gap-3 opacity-40 pointer-events-none transition">
+                    <button onclick="rateCurrentCard(1)" class="p-2.5 sm:p-3 rounded-2xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-center transition">
+                        <div class="text-xs sm:text-sm font-bold">1 - Quên</div>
+                        <div id="sm2-int-1" class="text-[11px] opacity-80 mt-0.5">10 phút</div>
+                    </button>
+                    <button onclick="rateCurrentCard(2)" class="p-2.5 sm:p-3 rounded-2xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-center transition">
+                        <div class="text-xs sm:text-sm font-bold">2 - Khó</div>
+                        <div id="sm2-int-2" class="text-[11px] opacity-80 mt-0.5">1 ngày</div>
+                    </button>
+                    <button onclick="rateCurrentCard(3)" class="p-2.5 sm:p-3 rounded-2xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 text-center transition">
+                        <div class="text-xs sm:text-sm font-bold">3 - Tốt</div>
+                        <div id="sm2-int-3" class="text-[11px] opacity-80 mt-0.5">1 ngày</div>
+                    </button>
+                    <button onclick="rateCurrentCard(4)" class="p-2.5 sm:p-3 rounded-2xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-center transition">
+                        <div class="text-xs sm:text-sm font-bold">4 - Dễ</div>
+                        <div id="sm2-int-4" class="text-[11px] opacity-80 mt-0.5">4 ngày</div>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Màn hình hoàn thành phiên ôn -->
+            <div id="study-done-area" class="hidden bg-white rounded-3xl border border-slate-200 shadow-sm p-8 text-center max-w-md w-full space-y-4">
+                <div class="text-4xl">🎉</div>
+                <h2 class="text-xl font-bold text-slate-900">Hoàn thành phiên ôn!</h2>
+                <p id="study-done-summary" class="text-sm text-slate-600">Bạn đã ôn xong toàn bộ thẻ trong phiên này.</p>
+                <button onclick="closeStudyMode()" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm transition">
+                    Quay về Dashboard
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================
+         MODAL: ÔN TỔNG HỢP THEO CỤM MÔN
+         ========================================= -->
+    <div id="cluster-modal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md p-6 space-y-4">
+            <h3 class="text-lg font-bold text-slate-900">Ôn tổng hợp theo cụm môn</h3>
+            <p class="text-xs text-slate-500">Chọn các bộ thẻ bạn muốn ôn xen kẽ và số thẻ cho mỗi cụm môn (không dùng đồng hồ đếm ngược).</p>
+
+            <div id="cluster-decks-list" class="space-y-2 max-h-56 overflow-y-auto pr-1"></div>
+
+            <div>
+                <div class="text-xs font-semibold text-slate-700 mb-2">Kích thước mỗi cụm môn</div>
+                <div class="grid grid-cols-3 gap-2">
+                    <button type="button" onclick="selectClusterSize(5)" data-size="5" class="cluster-size-btn py-2 rounded-xl border border-slate-200 text-sm font-semibold transition">5 thẻ/môn</button>
+                    <button type="button" onclick="selectClusterSize(10)" data-size="10" class="cluster-size-btn py-2 rounded-xl border border-indigo-600 bg-indigo-50 text-indigo-700 text-sm font-semibold transition">10 thẻ/môn</button>
+                    <button type="button" onclick="selectClusterSize(15)" data-size="15" class="cluster-size-btn py-2 rounded-xl border border-slate-200 text-sm font-semibold transition">15 thẻ/môn</button>
+                </div>
+            </div>
+
+            <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button onclick="closeClusterModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 text-sm font-medium hover:bg-slate-50">Hủy</button>
+                <button onclick="startClusterStudy()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold">Bắt đầu ôn</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================
+         MODAL: THÊM / SỬA THẺ
+         ========================================= -->
+    <div id="card-modal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg p-6 space-y-4">
+            <h3 id="card-modal-title" class="text-lg font-bold text-slate-900">Thêm thẻ mới</h3>
+            <div class="space-y-3 max-h-[65vh] overflow-y-auto pr-1">
+                <div>
+                    <label class="block text-xs font-medium text-slate-600 mb-1">Loại thẻ</label>
+                    <select id="card-modal-type" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm">
+                        <option value="basic">Hỏi - Đáp thường (Basic)</option>
+                        <option value="contrast">⚖️ Bẫy phân biệt (Contrast)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-600 mb-1">Mặt trước (Câu hỏi)</label>
+                    <textarea id="card-modal-front" rows="3" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" placeholder="Nhập câu hỏi..."></textarea>
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-600 mb-1">Mặt sau (Đáp án)</label>
+                    <textarea id="card-modal-back" rows="3" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" placeholder="Nhập đáp án..."></textarea>
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-600 mb-1">Gợi ý (Hint - tùy chọn)</label>
+                    <input id="card-modal-hint" type="text" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" placeholder="Từ khóa mồi...">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-600 mb-1">Trích dẫn nguồn trang sách (Snippet - tùy chọn)</label>
+                    <textarea id="card-modal-snippet" rows="2" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" placeholder="1-2 câu trích nguyên văn từ sách..."></textarea>
+                </div>
+            </div>
+            <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button onclick="closeCardModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 text-sm font-medium">Hủy</button>
+                <button onclick="saveCardModal()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">Lưu thẻ</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /* =========================================
+           CẤU HÌNH & TRẠNG THÁI ỨNG DỤNG
+           ========================================= */
+        const STORAGE_KEY = 'snapcard_ai_v2_data';
+        const GAS_URL_KEY = 'snapcard_ai_gas_url';
+        const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbxZuLSZ0N6CDTSjr0GWaqQwby4oLJ18PCC7zEU3viVE8Pmz5mJAkgAyaaVLTS3cV1g0tQ/exec';
+        const apiKey = ''; // Runtime tự cung cấp khi dùng Gemini API
+        let appData = { decks: [], cards: [] };
+        let gasPushTimer = null;
+        let currentDeckId = null;
+        let editingCardId = null;
+        let selectedClusterSize = 10;
+
+        // Trạng thái phiên ôn tập
+        let studyQueue = []; // [{ card, subject, deckName }]
+        let studyClusterOrder = []; // danh sách subject theo thứ tự cụm
+        let studyIndex = 0;
+        let isCardFlipped = false;
+        let isClusterMode = false;
+        let prevStudySubject = null;
+
+        // Trạng thái ảnh upload cho AI
+        let aiUploadedImages = []; // [{ mimeType, base64, dataUrl }]
+
+        // Trạng thái Image Occlusion
+        let occImageDataUrl = null;
+        let occImageObj = null;
+        let occBoxes = []; // [{ x, y, w, h, label }]
+        let isOccDrawing = false;
+        let occStartX = 0;
+        let occStartY = 0;
+
+        function getSampleData() {
+            const now = Date.now() - 1000;
+            return {
+                decks: [
+                    {
+                        id: 'deck-ngoai-khoa',
+                        name: 'Vết thương & Tạo hình',
+                        subject: 'Ngoại khoa',
+                        createdAt: new Date().toISOString()
+                    },
+                    {
+                        id: 'deck-giai-phau',
+                        name: 'Giải phẫu ứng dụng',
+                        subject: 'Giải phẫu',
+                        createdAt: new Date().toISOString()
+                    }
+                ],
+                cards: [
+                    {
+                        id: 'card-nk-1',
+                        deckId: 'deck-ngoai-khoa',
+                        type: 'basic',
+                        front: 'Thang tạo hình (Reconstructive Ladder) đi từ đơn giản đến phức tạp theo thứ tự nào?',
+                        back: '1. Lành thương thì hai\n2. Khâu đóng trực tiếp\n3. Ghép da (mỏng / dày)\n4. Vạt tại chỗ / Vạt vùng\n5. Vạt tự do (vi phẫu)',
+                        hint: 'Từ tự lành -> khâu -> ghép da -> vạt',
+                        snippet: 'Nguyên tắc kinh điển là ưu tiên phương pháp đơn giản nhất nhưng vẫn đảm bảo chức năng và thẩm mỹ.',
+                        aiExplain: '',
+                        imageData: '',
+                        occlusions: [],
+                        interval: 0,
+                        repetition: 0,
+                        ef: 2.5,
+                        dueDate: now
+                    },
+                    {
+                        id: 'card-nk-2',
+                        deckId: 'deck-ngoai-khoa',
+                        type: 'contrast',
+                        front: 'Phân biệt mảnh ghép da (Skin Graft) và vạt da (Flap) khác nhau cốt lõi ở điểm nào?',
+                        back: 'Ghép da KHÔNG có cuống mạch riêng (sống nhờ thẩm thấu từ nền nhận).\nVạt da mang theo nguồn cung cấp máu riêng từ vùng cho.',
+                        hint: 'Nguồn cấp máu nuôi mô',
+                        snippet: 'Ghép da tách rời hoàn toàn nguồn máu gốc, trong khi vạt da bảo tồn cuống mạch nuôi hoặc nối lại vi phẫu.',
+                        aiExplain: '',
+                        imageData: '',
+                        occlusions: [],
+                        interval: 0,
+                        repetition: 0,
+                        ef: 2.5,
+                        dueDate: now
+                    },
+                    {
+                        id: 'card-nk-3',
+                        deckId: 'deck-ngoai-khoa',
+                        type: 'basic',
+                        front: 'Thời điểm vàng để khâu đóng kín thì đầu cho vết thương phần mềm sạch là bao lâu?',
+                        back: 'Thường trong vòng 6 đến 8 giờ đầu sau chấn thương (vùng mặt có thể muộn hơn nhờ cấp máu dồi dào).',
+                        hint: 'Khoảng thời gian dưới 12 giờ',
+                        snippet: 'Sau 6-8 giờ, nguy cơ nhiễm khuẩn tăng nhanh nên cần cân nhắc làm sạch kỹ và khâu thì hai hoặc để hở có theo dõi.',
+                        aiExplain: '',
+                        imageData: '',
+                        occlusions: [],
+                        interval: 0,
+                        repetition: 0,
+                        ef: 2.5,
+                        dueDate: now
+                    },
+                    {
+                        id: 'card-gp-1',
+                        deckId: 'deck-giai-phau',
+                        type: 'basic',
+                        front: 'Vạt da cẳng tay quay (Chinese Flap) được cấp máu bởi động mạch nào?',
+                        back: 'Động mạch quay (Radial artery) qua các nhánh xuyên vách gian cơ.',
+                        hint: 'Động mạch chạy phía ngoài cẳng tay',
+                        snippet: 'Các nhánh xuyên vách gian cơ giữa cơ cánh tay quay và cơ gấp cổ tay quay cấp máu cho đảo da mặt trước cẳng tay.',
+                        aiExplain: '',
+                        imageData: '',
+                        occlusions: [],
+                        interval: 0,
+                        repetition: 0,
+                        ef: 2.5,
+                        dueDate: now
+                    },
+                    {
+                        id: 'card-gp-2',
+                        deckId: 'deck-giai-phau',
+                        type: 'basic',
+                        front: 'Nghiệm pháp Allen được làm trước khi lấy vạt cẳng tay quay nhằm mục đích gì?',
+                        back: 'Đánh giá sự thông nối của cung động mạch gan tay (đảm bảo động mạch trụ đủ khả năng nuôi bàn tay khi thắt động mạch quay).',
+                        hint: 'Kiểm tra tuần hoàn bù trừ của bàn tay',
+                        snippet: 'Nghiệm pháp Allen dương tính (thiếu máu bàn tay) là chống chỉ định tương đối của việc lấy vạt cẳng tay quay kèm động mạch quay.',
+                        aiExplain: '',
+                        imageData: '',
+                        occlusions: [],
+                        interval: 0,
+                        repetition: 0,
+                        ef: 2.5,
+                        dueDate: now
+                    }
+                ]
+            };
+        }
+
+        function loadStorage() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && Array.isArray(parsed.decks) && Array.isArray(parsed.cards)) {
+                        appData = parsed;
+                    } else {
+                        appData = getSampleData();
+                        saveStorage();
+                    }
+                } else {
+                    appData = getSampleData();
+                    saveStorage();
+                }
+            } catch (e) {
+                appData = getSampleData();
+            }
+
+            try {
+                const savedUrl = localStorage.getItem(GAS_URL_KEY) || DEFAULT_GAS_URL;
+                const input = document.getElementById('gas-url-input');
+                if (input) input.value = savedUrl;
+            } catch (e) {}
+        }
+
+        function getGasUrl() {
+            const input = document.getElementById('gas-url-input');
+            const fromInput = input ? (input.value || '').trim() : '';
+            if (fromInput) return fromInput;
+            try {
+                return (localStorage.getItem(GAS_URL_KEY) || '').trim() || DEFAULT_GAS_URL;
+            } catch (e) {
+                return DEFAULT_GAS_URL;
+            }
+        }
+
+        function saveStorage() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+            } catch (e) {
+                showToast('Bộ nhớ trình duyệt gần đầy, hãy xóa bớt ảnh lớn hoặc xuất file JSON.');
+            }
+            if (gasPushTimer) clearTimeout(gasPushTimer);
+            gasPushTimer = setTimeout(() => {
+                syncPushToGas(true);
+            }, 800);
+        }
+
+        function escapeHtml(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        let toastTimer = null;
+        function showToast(msg) {
+            const box = document.getElementById('toast-box');
+            if (!box) return;
+            box.textContent = msg;
+            box.classList.remove('hidden');
+            if (toastTimer) clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                box.classList.add('hidden');
+            }, 3000);
+        }
+
+        /* =========================================
+           ĐIỀU HƯỚNG TAB
+           ========================================= */
+        function switchTab(tabName) {
+            ['decks', 'deck-detail', 'create', 'sync'].forEach(id => {
+                const el = document.getElementById('tab-' + id);
+                if (el) el.classList.toggle('hidden', id !== tabName);
+            });
+
+            const activeCls = 'px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition bg-white text-indigo-700 shadow-sm';
+            const idleCls = 'px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition text-slate-600 hover:text-slate-900';
+
+            document.getElementById('nav-decks').className = (tabName === 'decks' || tabName === 'deck-detail') ? activeCls : idleCls;
+            document.getElementById('nav-create').className = (tabName === 'create') ? activeCls : idleCls;
+            document.getElementById('nav-sync').className = (tabName === 'sync') ? activeCls : idleCls;
+
+            if (tabName === 'decks') renderDashboard();
+            if (tabName === 'create') populateDeckSelects();
+        }
+
+        function switchCreateSubTab(sub) {
+            const isAi = sub === 'ai';
+            document.getElementById('create-subtab-ai').classList.toggle('hidden', !isAi);
+            document.getElementById('create-subtab-occ').classList.toggle('hidden', isAi);
+
+            const onCls = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-white text-slate-900 shadow-sm transition';
+            const offCls = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 transition';
+            document.getElementById('subtab-btn-ai').className = isAi ? onCls : offCls;
+            document.getElementById('subtab-btn-occ').className = !isAi ? onCls : offCls;
+        }
+
+        /* =========================================
+           TAB 1: DASHBOARD & QUẢN LÝ BỘ THẺ
+           ========================================= */
+        function isCardDue(card) {
+            const due = typeof card.dueDate === 'number' ? card.dueDate : Date.parse(card.dueDate || 0);
+            return isNaN(due) || due <= Date.now();
+        }
+
+        function renderDashboard() {
+            const totalCards = appData.cards.length;
+            const dueCards = appData.cards.filter(isCardDue).length;
+            const subjectSet = new Set(appData.decks.map(d => (d.subject || 'Chung').trim()));
+
+            document.getElementById('stat-total-cards').textContent = String(totalCards);
+            document.getElementById('stat-due-cards').textContent = String(dueCards);
+            document.getElementById('stat-total-subjects').textContent = String(subjectSet.size);
+
+            const grid = document.getElementById('decks-grid');
+            if (appData.decks.length === 0) {
+                grid.innerHTML = '<div class="col-span-full bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">Chưa có bộ thẻ nào. Hãy qua tab "Chụp &amp; Tạo" để thêm thẻ mới!</div>';
+                return;
+            }
+
+            grid.innerHTML = appData.decks.map(deck => {
+                const dCards = appData.cards.filter(c => c.deckId === deck.id);
+                const dDue = dCards.filter(isCardDue).length;
+                return (
+                    '<div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between gap-4 hover:border-indigo-200 transition">' +
+                        '<div class="space-y-2">' +
+                            '<div class="flex items-start justify-between gap-2">' +
+                                '<span class="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold">' + escapeHtml(deck.subject || 'Chung') + '</span>' +
+                                '<button onclick="deleteDeck(\'' + escapeHtml(deck.id) + '\')" class="text-xs text-slate-400 hover:text-rose-600 transition" title="Xóa bộ thẻ">Xóa</button>' +
+                            '</div>' +
+                            '<h2 class="text-lg font-bold text-slate-900">' + escapeHtml(deck.name) + '</h2>' +
+                            '<div class="text-xs text-slate-500">' + dCards.length + ' thẻ &bull; <span class="text-indigo-600 font-semibold">' + dDue + ' cần ôn</span></div>' +
+                        '</div>' +
+                        '<div class="flex items-center gap-2 pt-2 border-t border-slate-100">' +
+                            '<button onclick="startSingleDeckStudy(\'' + escapeHtml(deck.id) + '\')" class="flex-1 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition">Ôn ngay</button>' +
+                            '<button onclick="openDeckDetail(\'' + escapeHtml(deck.id) + '\')" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium transition">Xem/Sửa thẻ</button>' +
+                        '</div>' +
+                    '</div>'
+                );
+            }).join('');
+        }
+
+        function deleteDeck(deckId) {
+            appData.decks = appData.decks.filter(d => d.id !== deckId);
+            appData.cards = appData.cards.filter(c => c.deckId !== deckId);
+            saveStorage();
+            renderDashboard();
+            showToast('Đã xóa bộ thẻ.');
+        }
+
+        function openDeckDetail(deckId) {
+            currentDeckId = deckId;
+            const deck = appData.decks.find(d => d.id === deckId);
+            if (!deck) return;
+
+            const dCards = appData.cards.filter(c => c.deckId === deckId);
+            document.getElementById('detail-deck-name').textContent = deck.name;
+            document.getElementById('detail-deck-subject').textContent = deck.subject || 'Chung';
+            document.getElementById('detail-deck-count').textContent = dCards.length + ' thẻ trong bộ này';
+
+            const list = document.getElementById('detail-cards-list');
+            if (dCards.length === 0) {
+                list.innerHTML = '<div class="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">Bộ thẻ này chưa có thẻ nào.</div>';
+            } else {
+                list.innerHTML = dCards.map(c => {
+                    const contrastBadge = c.type === 'contrast'
+                        ? '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-semibold">⚖️ Bẫy phân biệt</span>'
+                        : '';
+                    const occBadge = c.imageData
+                        ? '<span class="px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 text-[11px] font-semibold">🎯 Che vùng ảnh</span>'
+                        : '';
+                    const snippetHtml = c.snippet
+                        ? '<p class="text-xs text-slate-500 italic bg-slate-50 px-2.5 py-1.5 rounded-lg">"' + escapeHtml(c.snippet) + '"</p>'
+                        : '';
+                    return (
+                        '<div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col sm:flex-row sm:items-start justify-between gap-3">' +
+                            '<div class="space-y-1.5 flex-1 min-w-0">' +
+                                '<div class="flex items-center gap-2 flex-wrap">' + contrastBadge + occBadge + '</div>' +
+                                '<div class="font-semibold text-slate-900 text-sm whitespace-pre-wrap">' + escapeHtml(c.front) + '</div>' +
+                                '<div class="text-sm text-slate-600 whitespace-pre-wrap border-l-2 border-indigo-200 pl-3">' + escapeHtml(c.back) + '</div>' +
+                                snippetHtml +
+                            '</div>' +
+                            '<div class="flex sm:flex-col gap-1.5 shrink-0">' +
+                                '<button onclick="openCardModal(\'' + escapeHtml(c.id) + '\')" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium">Sửa</button>' +
+                                '<button onclick="deleteCard(\'' + escapeHtml(c.id) + '\')" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-medium">Xóa</button>' +
+                            '</div>' +
+                        '</div>'
+                    );
+                }).join('');
+            }
+            switchTab('deck-detail');
+        }
+
+        function deleteCard(cardId) {
+            appData.cards = appData.cards.filter(c => c.id !== cardId);
+            saveStorage();
+            openDeckDetail(currentDeckId);
+            showToast('Đã xóa thẻ.');
+        }
+
+        function openCardModal(cardId) {
+            editingCardId = cardId;
+            if (cardId) {
+                const c = appData.cards.find(x => x.id === cardId);
+                if (!c) return;
+                document.getElementById('card-modal-title').textContent = 'Sửa thẻ';
+                document.getElementById('card-modal-type').value = c.type || 'basic';
+                document.getElementById('card-modal-front').value = c.front || '';
+                document.getElementById('card-modal-back').value = c.back || '';
+                document.getElementById('card-modal-hint').value = c.hint || '';
+                document.getElementById('card-modal-snippet').value = c.snippet || '';
+            } else {
+                document.getElementById('card-modal-title').textContent = 'Thêm thẻ mới';
+                document.getElementById('card-modal-type').value = 'basic';
+                document.getElementById('card-modal-front').value = '';
+                document.getElementById('card-modal-back').value = '';
+                document.getElementById('card-modal-hint').value = '';
+                document.getElementById('card-modal-snippet').value = '';
+            }
+            document.getElementById('card-modal').classList.remove('hidden');
+        }
+
+        function closeCardModal() {
+            document.getElementById('card-modal').classList.add('hidden');
+            editingCardId = null;
+        }
+
+        function saveCardModal() {
+            const type = document.getElementById('card-modal-type').value;
+            const front = document.getElementById('card-modal-front').value.trim();
+            const back = document.getElementById('card-modal-back').value.trim();
+            const hint = document.getElementById('card-modal-hint').value.trim();
+            const snippet = document.getElementById('card-modal-snippet').value.trim();
+
+            if (!front || !back) {
+                showToast('Vui lòng nhập đầy đủ mặt trước và mặt sau.');
+                return;
+            }
+
+            if (editingCardId) {
+                const c = appData.cards.find(x => x.id === editingCardId);
+                if (c) {
+                    c.type = type;
+                    c.front = front;
+                    c.back = back;
+                    c.hint = hint;
+                    c.snippet = snippet;
+                }
+            } else {
+                appData.cards.unshift({
+                    id: 'card-' + Date.now(),
+                    deckId: currentDeckId,
+                    type: type,
+                    front: front,
+                    back: back,
+                    hint: hint,
+                    snippet: snippet,
+                    aiExplain: '',
+                    imageData: '',
+                    occlusions: [],
+                    interval: 0,
+                    repetition: 0,
+                    ef: 2.5,
+                    dueDate: Date.now()
+                });
+            }
+            saveStorage();
+            closeCardModal();
+            openDeckDetail(currentDeckId);
+            showToast(editingCardId ? 'Đã cập nhật thẻ.' : 'Đã thêm thẻ mới.');
+        }
+
+        /* =========================================
+           MODAL ÔN TỔNG HỢP THEO CỤM MÔN
+           ========================================= */
+        function openClusterModal() {
+            const list = document.getElementById('cluster-decks-list');
+            if (appData.decks.length === 0) {
+                showToast('Chưa có bộ thẻ nào để ôn.');
+                return;
+            }
+            list.innerHTML = appData.decks.map(d => {
+                const count = appData.cards.filter(c => c.deckId === d.id).length;
+                return (
+                    '<label class="flex items-center justify-between gap-2 p-3 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer">' +
+                        '<div class="flex items-center gap-2.5">' +
+                            '<input type="checkbox" class="cluster-deck-chk w-4 h-4 accent-emerald-600" value="' + escapeHtml(d.id) + '" checked>' +
+                            '<div>' +
+                                '<div class="text-sm font-semibold text-slate-900">' + escapeHtml(d.name) + '</div>' +
+                                '<div class="text-xs text-slate-500">' + escapeHtml(d.subject || 'Chung') + ' &bull; ' + count + ' thẻ</div>' +
+                            '</div>' +
+                        '</div>' +
+                    '</label>'
+                );
+            }).join('');
+            selectClusterSize(selectedClusterSize);
+            document.getElementById('cluster-modal').classList.remove('hidden');
+        }
+
+        function closeClusterModal() {
+            document.getElementById('cluster-modal').classList.add('hidden');
+        }
+
+        function selectClusterSize(size) {
+            selectedClusterSize = size;
+            document.querySelectorAll('.cluster-size-btn').forEach(btn => {
+                const s = Number(btn.getAttribute('data-size'));
+                if (s === size) {
+                    btn.className = 'cluster-size-btn py-2 rounded-xl border border-indigo-600 bg-indigo-50 text-indigo-700 text-sm font-semibold transition';
+                } else {
+                    btn.className = 'cluster-size-btn py-2 rounded-xl border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50 transition';
+                }
+            });
+        }
+
+        function startClusterStudy() {
+            const checked = Array.from(document.querySelectorAll('.cluster-deck-chk:checked')).map(el => el.value);
+            if (checked.length === 0) {
+                showToast('Vui lòng chọn ít nhất 1 bộ thẻ.');
+                return;
+            }
+            const queue = [];
+            const subjectOrder = [];
+            checked.forEach(deckId => {
+                const deck = appData.decks.find(d => d.id === deckId);
+                if (!deck) return;
+                const cards = appData.cards.filter(c => c.deckId === deckId).slice(0, selectedClusterSize);
+                if (cards.length > 0) {
+                    const subj = deck.subject || 'Chung';
+                    if (subjectOrder.indexOf(subj) === -1) subjectOrder.push(subj);
+                    cards.forEach(card => {
+                        queue.push({ card: card, subject: subj, deckName: deck.name });
+                    });
+                }
+            });
+
+            if (queue.length === 0) {
+                showToast('Các bộ thẻ đã chọn chưa có thẻ nào.');
+                return;
+            }
+
+            closeClusterModal();
+            isClusterMode = true;
+            studyQueue = queue;
+            studyClusterOrder = subjectOrder;
+            studyIndex = 0;
+            prevStudySubject = null;
+            openStudyOverlay('Ôn tổng hợp theo cụm môn (' + selectedClusterSize + ' thẻ/môn)');
+        }
+
+        function startSingleDeckStudy(deckId) {
+            const deck = appData.decks.find(d => d.id === deckId);
+            if (!deck) return;
+            const cards = appData.cards.filter(c => c.deckId === deckId);
+            if (cards.length === 0) {
+                showToast('Bộ thẻ này chưa có thẻ nào.');
+                return;
+            }
+            isClusterMode = false;
+            studyQueue = cards.map(c => ({ card: c, subject: deck.subject || 'Chung', deckName: deck.name }));
+            studyClusterOrder = [];
+            studyIndex = 0;
+            prevStudySubject = null;
+            openStudyOverlay(deck.name);
+        }
+
+        /* =========================================
+           CHẾ ĐỘ ÔN TẬP & THUẬT TOÁN SM-2
+           ========================================= */
+        function openStudyOverlay(title) {
+            document.getElementById('study-title').textContent = title;
+            document.getElementById('study-overlay').classList.remove('hidden');
+            document.getElementById('study-card-area').classList.remove('hidden');
+            document.getElementById('study-done-area').classList.add('hidden');
+            renderCurrentStudyCard();
+        }
+
+        function closeStudyMode() {
+            document.getElementById('study-overlay').classList.add('hidden');
+            renderDashboard();
+        }
+
+        function computeSM2(card, quality) {
+            let ef = Number(card.ef || 2.5);
+            let rep = Number(card.repetition || 0);
+            let interval = Number(card.interval || 0);
+
+            if (quality === 1) {
+                rep = 0;
+                interval = 0;
+                return { ef: Math.max(1.3, ef - 0.2), repetition: rep, interval: interval, nextMs: 10 * 60 * 1000, label: '10 phút' };
+            }
+            if (quality === 2) {
+                interval = interval === 0 ? 1 : Math.max(1, Math.round(interval * 1.2));
+                ef = Math.max(1.3, ef - 0.15);
+                return { ef: ef, repetition: rep + 1, interval: interval, nextMs: interval * 86400000, label: interval + ' ngày' };
+            }
+            if (quality === 3) {
+                if (rep === 0) interval = 1;
+                else if (rep === 1) interval = 3;
+                else interval = Math.max(1, Math.round(interval * ef));
+                return { ef: ef, repetition: rep + 1, interval: interval, nextMs: interval * 86400000, label: interval + ' ngày' };
+            }
+            // quality === 4 (Dễ)
+            if (rep === 0) interval = 4;
+            else interval = Math.max(4, Math.round(interval * ef * 1.3));
+            return { ef: ef + 0.15, repetition: rep + 1, interval: interval, nextMs: interval * 86400000, label: interval + ' ngày' };
+        }
+
+        function renderCurrentStudyCard() {
+            const total = studyQueue.length;
+            if (studyIndex >= total) {
+                document.getElementById('study-card-area').classList.add('hidden');
+                document.getElementById('study-done-area').classList.remove('hidden');
+                document.getElementById('study-transition-banner').classList.add('hidden');
+                document.getElementById('study-progress-text').textContent = total + ' / ' + total;
+                document.getElementById('study-percent').textContent = '100%';
+                document.getElementById('study-done-summary').textContent = 'Bạn đã hoàn thành ' + total + ' thẻ trong phiên ôn này.';
+                return;
+            }
+
+            const item = studyQueue[studyIndex];
+            const card = item.card;
+            isCardFlipped = false;
+            document.getElementById('study-card-inner').classList.remove('rotate-y-180');
+
+            const ratingBar = document.getElementById('study-rating-bar');
+            ratingBar.classList.add('opacity-40', 'pointer-events-none');
+
+            const pct = Math.round((studyIndex / total) * 100);
+            document.getElementById('study-progress-text').textContent = (studyIndex + 1) + ' / ' + total;
+            document.getElementById('study-percent').textContent = pct + '%';
+
+            // Pills thứ tự môn & banner chuyển tiếp
+            const pillsEl = document.getElementById('study-cluster-pills');
+            const bannerEl = document.getElementById('study-transition-banner');
+            if (isClusterMode && studyClusterOrder.length > 0) {
+                pillsEl.classList.remove('hidden');
+                pillsEl.innerHTML = studyClusterOrder.map(subj => {
+                    const isCurr = subj === item.subject;
+                    const cls = isCurr
+                        ? 'px-3 py-1 rounded-full bg-indigo-600 text-white text-xs font-semibold shrink-0'
+                        : 'px-3 py-1 rounded-full bg-slate-100 text-slate-600 text-xs font-medium shrink-0';
+                    return '<span class="' + cls + '">' + escapeHtml(subj) + '</span>';
+                }).join('');
+
+                if (prevStudySubject && prevStudySubject !== item.subject) {
+                    bannerEl.textContent = 'Chuyển sang cụm môn mới: ' + item.subject;
+                    bannerEl.classList.remove('hidden');
+                } else {
+                    bannerEl.classList.add('hidden');
+                }
+            } else {
+                pillsEl.classList.add('hidden');
+                bannerEl.classList.add('hidden');
+            }
+            prevStudySubject = item.subject;
+
+            // Nội dung thẻ
+            document.getElementById('study-front-subject').textContent = item.subject;
+            document.getElementById('study-back-subject').textContent = item.subject;
+
+            const isContrast = card.type === 'contrast';
+            document.getElementById('study-front-type').classList.toggle('hidden', !isContrast);
+            document.getElementById('study-back-type').classList.toggle('hidden', !isContrast);
+
+            document.getElementById('study-front-text').textContent = card.front;
+            document.getElementById('study-back-text').textContent = card.back;
+
+            // Ảnh Image Occlusion
+            const fOccWrap = document.getElementById('study-front-occ-wrap');
+            const bOccWrap = document.getElementById('study-back-occ-wrap');
+            if (card.imageData && Array.isArray(card.occlusions) && card.occlusions.length > 0) {
+                fOccWrap.classList.remove('hidden');
+                bOccWrap.classList.remove('hidden');
+                drawCardOcclusion('study-front-occ-canvas', card.imageData, card.occlusions[0], false);
+                drawCardOcclusion('study-back-occ-canvas', card.imageData, card.occlusions[0], true);
+            } else {
+                fOccWrap.classList.add('hidden');
+                bOccWrap.classList.add('hidden');
+            }
+
+            // Hint
+            const hintWrap = document.getElementById('study-hint-wrap');
+            const hintText = document.getElementById('study-hint-text');
+            if (card.hint) {
+                hintWrap.classList.remove('hidden');
+                hintText.classList.add('hidden');
+                hintText.textContent = card.hint;
+            } else {
+                hintWrap.classList.add('hidden');
+            }
+
+            // Source Snippet
+            const srcWrap = document.getElementById('study-source-wrap');
+            if (card.snippet) {
+                srcWrap.classList.remove('hidden');
+                document.getElementById('study-source-text').textContent = card.snippet;
+            } else {
+                srcWrap.classList.add('hidden');
+            }
+
+            // Cache AI Explain
+            const exBox = document.getElementById('study-explain-box');
+            const exBtn = document.getElementById('btn-study-explain');
+            if (card.aiExplain) {
+                exBox.textContent = card.aiExplain;
+                exBox.classList.remove('hidden');
+                exBtn.textContent = '🧠 Ẩn / Hiện giải thích AI';
+            } else {
+                exBox.textContent = '';
+                exBox.classList.add('hidden');
+                exBtn.textContent = '🧠 Giải thích sâu / So sánh (AI)';
+            }
+
+            // Preview khoảng lặp lại
+            [1, 2, 3, 4].forEach(q => {
+                const res = computeSM2(card, q);
+                document.getElementById('sm2-int-' + q).textContent = res.label;
+            });
+        }
+
+        function flipStudyCard() {
+            if (studyIndex >= studyQueue.length) return;
+            isCardFlipped = !isCardFlipped;
+            document.getElementById('study-card-inner').classList.toggle('rotate-y-180', isCardFlipped);
+            if (isCardFlipped) {
+                document.getElementById('study-rating-bar').classList.remove('opacity-40', 'pointer-events-none');
+            }
+        }
+
+        function toggleStudyHint() {
+            document.getElementById('study-hint-text').classList.toggle('hidden');
+        }
+
+        function rateCurrentCard(quality) {
+            if (!isCardFlipped || studyIndex >= studyQueue.length) return;
+            const item = studyQueue[studyIndex];
+            const res = computeSM2(item.card, quality);
+            item.card.ef = res.ef;
+            item.card.repetition = res.repetition;
+            item.card.interval = res.interval;
+            item.card.dueDate = Date.now() + res.nextMs;
+            saveStorage();
+
+            studyIndex++;
+            renderCurrentStudyCard();
+        }
+
+        async function explainCurrentStudyCard() {
+            const item = studyQueue[studyIndex];
+            if (!item) return;
+            const card = item.card;
+            const box = document.getElementById('study-explain-box');
+            const btn = document.getElementById('btn-study-explain');
+
+            if (card.aiExplain) {
+                box.classList.toggle('hidden');
+                return;
+            }
+
+            btn.disabled = true;
+            btn.textContent = 'Đang phân tích...';
+            box.classList.remove('hidden');
+            box.textContent = 'Đang nhờ AI giải thích ngắn gọn...';
+
+            const prompt = 'Hãy giải thích ngắn gọn (3-4 gạch đầu dòng súc tích) bản chất kiến thức hoặc điểm dễ nhầm lẫn cho thẻ sau bằng tiếng Việt:\n- Câu hỏi: ' + card.front + '\n- Đáp án: ' + card.back;
+
+            try {
+                const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=' + apiKey;
+                const resp = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }] })
+                });
+                if (!resp.ok) throw new Error('HTTP ' + resp.status);
+                const data = await resp.json();
+                const text = data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts && data.candidates[0].content.parts[0] ? data.candidates[0].content.parts[0].text : '';
+                if (!text) throw new Error('Empty');
+                card.aiExplain = text.trim();
+            } catch (e) {
+                // Fallback giải thích giả lập rõ ràng khi offline/không có API key
+                card.aiExplain = '• Điểm cốt lõi: ' + card.back.split('\n')[0] + '\n• Mẹo nhớ: Liên hệ trực tiếp với từ khóa gợi ý "' + (card.hint || 'trọng tâm') + '" để truy xuất nhanh hơn khi ôn xen kẽ.\n• (Đang dùng chế độ giải thích ngoại tuyến vì chưa kết nối Gemini API).';
+            } finally {
+                saveStorage();
+                box.textContent = card.aiExplain;
+                btn.textContent = '🧠 Ẩn / Hiện giải thích AI';
+                btn.disabled = false;
+            }
+        }
+
+        /* =========================================
+           TAB 2A: AI TỪ ẢNH SÁCH
+           ========================================= */
+        function populateDeckSelects() {
+            const opts = '<option value="__new__">+ Tạo bộ thẻ mới</option>' +
+                appData.decks.map(d => '<option value="' + escapeHtml(d.id) + '">' + escapeHtml(d.name) + ' (' + escapeHtml(d.subject || 'Chung') + ')</option>').join('');
+            document.getElementById('ai-target-deck').innerHTML = opts;
+            document.getElementById('occ-target-deck').innerHTML = opts;
+            toggleAiNewDeckFields();
+            toggleOccNewDeckFields();
+        }
+
+        function toggleAiNewDeckFields() {
+            const isNew = document.getElementById('ai-target-deck').value === '__new__';
+            document.getElementById('ai-new-name-wrap').classList.toggle('hidden', !isNew);
+            document.getElementById('ai-new-subject-wrap').classList.toggle('hidden', !isNew);
+        }
+
+        function toggleOccNewDeckFields() {
+            const isNew = document.getElementById('occ-target-deck').value === '__new__';
+            document.getElementById('occ-new-name-wrap').classList.toggle('hidden', !isNew);
+            document.getElementById('occ-new-subject-wrap').classList.toggle('hidden', !isNew);
+        }
+
+        function handleBookImages(files) {
+            if (!files || files.length === 0) return;
+            Array.from(files).forEach(file => {
+                if (!file.type.startsWith('image/')) return;
+                const reader = new FileReader();
+                reader.onload = e => {
+                    const dataUrl = e.target.result;
+                    const parts = dataUrl.split(',');
+                    aiUploadedImages.push({
+                        mimeType: file.type,
+                        base64: parts[1] || '',
+                        dataUrl: dataUrl
+                    });
+                    renderAiImagePreviews();
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+
+        function renderAiImagePreviews() {
+            const wrap = document.getElementById('ai-images-preview');
+            wrap.innerHTML = aiUploadedImages.map((img, i) => (
+                '<div class="relative w-20 h-20 rounded-xl overflow-hidden border border-slate-200 shadow-sm">' +
+                    '<img src="' + img.dataUrl + '" class="w-full h-full object-cover" alt="Trang sách">' +
+                    '<button type="button" onclick="removeAiImage(' + i + ')" class="absolute top-1 right-1 w-5 h-5 rounded-full bg-slate-900/70 text-white text-xs flex items-center justify-center">&times;</button>' +
+                '</div>'
+            )).join('');
+        }
+
+        function removeAiImage(idx) {
+            aiUploadedImages.splice(idx, 1);
+            renderAiImagePreviews();
+        }
+
+        function getOrCreateTargetDeck(selectId, nameInputId, subjectInputId, fallbackName, fallbackSubject) {
+            const selVal = document.getElementById(selectId).value;
+            if (selVal !== '__new__') {
+                const existing = appData.decks.find(d => d.id === selVal);
+                if (existing) return existing;
+            }
+            const name = (document.getElementById(nameInputId).value || '').trim() || fallbackName;
+            const subject = (document.getElementById(subjectInputId).value || '').trim() || fallbackSubject;
+            const newDeck = {
+                id: 'deck-' + Date.now(),
+                name: name,
+                subject: subject,
+                createdAt: new Date().toISOString()
+            };
+            appData.decks.unshift(newDeck);
+            return newDeck;
+        }
+
+        async function generateCardsFromAI() {
+            if (aiUploadedImages.length === 0) {
+                showToast('Hãy chụp/chọn ít nhất 1 ảnh trang sách hoặc bấm "Tạo nhanh từ văn bản mẫu".');
+                return;
+            }
+            const btn = document.getElementById('btn-ai-generate');
+            const style = document.getElementById('ai-style').value;
+            const count = Number(document.getElementById('ai-count').value || 10);
+            const includeContrast = document.getElementById('ai-include-contrast').checked;
+
+            btn.disabled = true;
+            btn.textContent = 'Đang đọc ảnh & tạo flashcard...';
+
+            const prompt = 'Đọc kỹ các ảnh trang sách và tạo ' + count + ' thẻ flashcard tiếng Việt theo phong cách "' + style + '". ' +
+                (includeContrast ? 'Tự động thêm 1-2 thẻ type="contrast" so sánh các khái niệm dễ nhầm lẫn. ' : '') +
+                'Trả về JSON có dạng {"deckName":"...","cards":[{"front":"...","back":"...","hint":"...","snippet":"...","type":"basic|contrast"}]}.';
+
+            const parts = [{ text: prompt }];
+            aiUploadedImages.forEach(img => {
+                parts.push({ inlineData: { mimeType: img.mimeType, data: img.base64 } });
+            });
+
+            try {
+                const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=' + apiKey;
+                const resp = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ role: 'user', parts: parts }],
+                        generationConfig: { responseMimeType: 'application/json' }
+                    })
+                });
+                if (!resp.ok) throw new Error('HTTP ' + resp.status);
+                const data = await resp.json();
+                const jsonStr = data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts && data.candidates[0].content.parts[0] ? data.candidates[0].content.parts[0].text : '';
+                const parsed = JSON.parse(jsonStr);
+                const deck = getOrCreateTargetDeck('ai-target-deck', 'ai-deck-name', 'ai-deck-subject', parsed.deckName || 'Bộ thẻ từ ảnh sách', 'Chung');
+
+                const cards = (parsed.cards || []).map((c, idx) => ({
+                    id: 'card-' + Date.now() + '-' + idx,
+                    deckId: deck.id,
+                    type: c.type === 'contrast' ? 'contrast' : 'basic',
+                    front: c.front || '',
+                    back: c.back || '',
+                    hint: c.hint || '',
+                    snippet: c.snippet || '',
+                    aiExplain: '',
+                    imageData: '',
+                    occlusions: [],
+                    interval: 0,
+                    repetition: 0,
+                    ef: 2.5,
+                    dueDate: Date.now()
+                }));
+
+                appData.cards.unshift(...cards);
+                aiUploadedImages = [];
+                renderAiImagePreviews();
+                saveStorage();
+                showToast('Đã tạo ' + cards.length + ' thẻ mới!');
+                openDeckDetail(deck.id);
+            } catch (e) {
+                showToast('Chưa kết nối được Gemini API. Bạn có thể bấm "Tạo nhanh từ văn bản mẫu" để test luồng.');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Tạo Flashcard bằng Gemini AI';
+            }
+        }
+
+        function createQuickSampleCards() {
+            const deck = getOrCreateTargetDeck('ai-target-deck', 'ai-deck-name', 'ai-deck-subject', 'Bài học mẫu từ AI', 'Ngoại khoa');
+            const now = Date.now();
+            const sample = [
+                {
+                    id: 'card-m1-' + now,
+                    deckId: deck.id,
+                    type: 'basic',
+                    front: '3 giai đoạn chính của quá trình lành vết thương là gì?',
+                    back: '1. Giai đoạn viêm\n2. Giai đoạn tăng sinh (tạo mô hạt)\n3. Giai đoạn tái tạo (trưởng thành sẹo)',
+                    hint: 'Viêm -> Tăng sinh -> Tái tạo',
+                    snippet: 'Các giai đoạn lành thương gối lên nhau và chịu ảnh hưởng bởi tưới máu, nhiễm khuẩn và dinh dưỡng.',
+                    aiExplain: '', imageData: '', occlusions: [], interval: 0, repetition: 0, ef: 2.5, dueDate: now
+                },
+                {
+                    id: 'card-m2-' + now,
+                    deckId: deck.id,
+                    type: 'contrast',
+                    front: 'Phân biệt sẹo phì đại (Hypertrophic scar) và sẹo lồi (Keloid)?',
+                    back: 'Sẹo phì đại: giới hạn trong ranh giới vết thương cũ, có thể thoái triển.\nSẹo lồi: lan vượt ra ngoài ranh giới vết thương ban đầu, hiếm khi tự thoái triển.',
+                    hint: 'Ranh giới vết thương ban đầu',
+                    snippet: 'Sẹo lồi có xu hướng tái phát cao nếu chỉ cắt bỏ đơn thuần mà không phối hợp điều trị hỗ trợ.',
+                    aiExplain: '', imageData: '', occlusions: [], interval: 0, repetition: 0, ef: 2.5, dueDate: now
+                }
+            ];
+            appData.cards.unshift(...sample);
+            saveStorage();
+            showToast('Đã tạo nhanh 2 thẻ mẫu!');
+            openDeckDetail(deck.id);
+        }
+
+        /* =========================================
+           TAB 2B: CHE VÙNG ẢNH (IMAGE OCCLUSION)
+           ========================================= */
+        function loadOcclusionImage(files) {
+            const file = files && files[0];
+            if (!file || !file.type.startsWith('image/')) return;
+            const reader = new FileReader();
+            reader.onload = e => {
+                const rawImg = new Image();
+                rawImg.onload = () => {
+                    const maxDim = 900;
+                    let w = rawImg.width;
+                    let h = rawImg.height;
+                    if (w > maxDim || h > maxDim) {
+                        const scale = maxDim / Math.max(w, h);
+                        w = Math.round(w * scale);
+                        h = Math.round(h * scale);
+                    }
+                    const tmp = document.createElement('canvas');
+                    tmp.width = w;
+                    tmp.height = h;
+                    tmp.getContext('2d').drawImage(rawImg, 0, 0, w, h);
+                    occImageDataUrl = tmp.toDataURL('image/jpeg', 0.72);
+
+                    const img2 = new Image();
+                    img2.onload = () => {
+                        occImageObj = img2;
+                        occBoxes = [];
+                        document.getElementById('occ-empty').classList.add('hidden');
+                        document.getElementById('occ-workspace').classList.remove('hidden');
+                        renderOccEditorCanvas(null);
+                        renderOccLabels();
+                    };
+                    img2.src = occImageDataUrl;
+                };
+                rawImg.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function setupOccCanvasEvents() {
+            const canvas = document.getElementById('occ-editor-canvas');
+            if (!canvas) return;
+
+            function getPoint(ev) {
+                const rect = canvas.getBoundingClientRect();
+                const touch = (ev.touches && ev.touches[0]) || (ev.changedTouches && ev.changedTouches[0]);
+                const cx = touch ? touch.clientX : ev.clientX;
+                const cy = touch ? touch.clientY : ev.clientY;
+                return {
+                    x: Math.max(0, Math.min(1, (cx - rect.left) / rect.width)),
+                    y: Math.max(0, Math.min(1, (cy - rect.top) / rect.height))
+                };
+            }
+
+            canvas.addEventListener('mousedown', e => {
+                if (!occImageObj) return;
+                const p = getPoint(e);
+                isOccDrawing = true;
+                occStartX = p.x;
+                occStartY = p.y;
+            });
+            canvas.addEventListener('mousemove', e => {
+                if (!isOccDrawing) return;
+                const p = getPoint(e);
+                renderOccEditorCanvas({ x: Math.min(occStartX, p.x), y: Math.min(occStartY, p.y), w: Math.abs(p.x - occStartX), h: Math.abs(p.y - occStartY) });
+            });
+            window.addEventListener('mouseup', e => {
+                if (!isOccDrawing) return;
+                isOccDrawing = false;
+                const p = getPoint(e);
+                addOccBoxIfValid(occStartX, occStartY, p.x, p.y);
+            });
+
+            canvas.addEventListener('touchstart', e => {
+                if (!occImageObj) return;
+                e.preventDefault();
+                const p = getPoint(e);
+                isOccDrawing = true;
+                occStartX = p.x;
+                occStartY = p.y;
+            }, { passive: false });
+            canvas.addEventListener('touchmove', e => {
+                if (!isOccDrawing) return;
+                e.preventDefault();
+                const p = getPoint(e);
+                renderOccEditorCanvas({ x: Math.min(occStartX, p.x), y: Math.min(occStartY, p.y), w: Math.abs(p.x - occStartX), h: Math.abs(p.y - occStartY) });
+            }, { passive: false });
+            canvas.addEventListener('touchend', e => {
+                if (!isOccDrawing) return;
+                isOccDrawing = false;
+                const p = getPoint(e);
+                addOccBoxIfValid(occStartX, occStartY, p.x, p.y);
+            });
+        }
+
+        function addOccBoxIfValid(x1, y1, x2, y2) {
+            const w = Math.abs(x2 - x1);
+            const h = Math.abs(y2 - y1);
+            if (w > 0.025 && h > 0.025) {
+                occBoxes.push({ x: Math.min(x1, x2), y: Math.min(y1, y2), w: w, h: h, label: 'Nhãn #' + (occBoxes.length + 1) });
+                renderOccLabels();
+            }
+            renderOccEditorCanvas(null);
+        }
+
+        function renderOccEditorCanvas(previewBox) {
+            const canvas = document.getElementById('occ-editor-canvas');
+            if (!canvas || !occImageObj) return;
+            canvas.width = occImageObj.width;
+            canvas.height = occImageObj.height;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(occImageObj, 0, 0, canvas.width, canvas.height);
+
+            occBoxes.forEach((b, i) => {
+                const rx = b.x * canvas.width;
+                const ry = b.y * canvas.height;
+                const rw = b.w * canvas.width;
+                const rh = b.h * canvas.height;
+                ctx.fillStyle = 'rgba(79, 70, 229, 0.72)';
+                ctx.fillRect(rx, ry, rw, rh);
+                ctx.strokeStyle = '#FFFFFF';
+                ctx.lineWidth = Math.max(2, canvas.width * 0.003);
+                ctx.strokeRect(rx, ry, rw, rh);
+                ctx.fillStyle = '#FFFFFF';
+                ctx.font = 'bold ' + Math.max(14, Math.round(canvas.width * 0.028)) + 'px sans-serif';
+                ctx.fillText(String(i + 1), rx + 6, ry + Math.max(18, Math.round(canvas.width * 0.03)));
+            });
+
+            if (previewBox) {
+                ctx.fillStyle = 'rgba(13, 148, 136, 0.45)';
+                ctx.fillRect(previewBox.x * canvas.width, previewBox.y * canvas.height, previewBox.w * canvas.width, previewBox.h * canvas.height);
+            }
+            document.getElementById('occ-box-count').textContent = String(occBoxes.length);
+        }
+
+        function renderOccLabels() {
+            const wrap = document.getElementById('occ-labels-container');
+            wrap.innerHTML = occBoxes.map((b, i) => (
+                '<div class="flex items-center gap-2 bg-slate-50 p-2 rounded-xl border border-slate-200">' +
+                    '<span class="w-6 h-6 rounded-lg bg-indigo-600 text-white text-xs font-bold flex items-center justify-center shrink-0">' + (i + 1) + '</span>' +
+                    '<input type="text" value="' + escapeHtml(b.label) + '" oninput="occBoxes[' + i + '].label=this.value" class="flex-1 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs">' +
+                    '<button onclick="removeOccBox(' + i + ')" class="text-xs text-rose-600 px-2 py-1 hover:bg-rose-50 rounded-lg">Xóa</button>' +
+                '</div>'
+            )).join('');
+        }
+
+        function removeOccBox(i) {
+            occBoxes.splice(i, 1);
+            renderOccEditorCanvas(null);
+            renderOccLabels();
+        }
+
+        function undoOccBox() {
+            occBoxes.pop();
+            renderOccEditorCanvas(null);
+            renderOccLabels();
+        }
+
+        function clearOccBoxes() {
+            occBoxes = [];
+            renderOccEditorCanvas(null);
+            renderOccLabels();
+        }
+
+        function saveOcclusionCards() {
+            if (!occImageDataUrl || occBoxes.length === 0) {
+                showToast('Vui lòng vẽ ít nhất 1 ô che vùng trên ảnh.');
+                return;
+            }
+            const deck = getOrCreateTargetDeck('occ-target-deck', 'occ-deck-name', 'occ-deck-subject', 'Sơ đồ che vùng mới', 'Giải phẫu');
+            const now = Date.now();
+            const newCards = occBoxes.map((b, i) => ({
+                id: 'card-occ-' + now + '-' + i,
+                deckId: deck.id,
+                type: 'basic',
+                front: 'Cấu trúc / nhãn tại ô được che (#' + (i + 1) + ') là gì?',
+                back: (b.label || '').trim() || ('Ô #' + (i + 1)),
+                hint: 'Quan sát vị trí tương đối trên sơ đồ',
+                snippet: 'Thẻ được tạo từ chế độ Che vùng ảnh (Image Occlusion).',
+                aiExplain: '',
+                imageData: occImageDataUrl,
+                occlusions: [{ x: b.x, y: b.y, w: b.w, h: b.h }],
+                interval: 0,
+                repetition: 0,
+                ef: 2.5,
+                dueDate: now
+            }));
+            appData.cards.unshift(...newCards);
+            saveStorage();
+            showToast('Đã lưu ' + newCards.length + ' thẻ che vùng!');
+            openDeckDetail(deck.id);
+        }
+
+        function drawCardOcclusion(canvasId, imageData, box, revealed) {
+            const canvas = document.getElementById(canvasId);
+            if (!canvas || !imageData || !box) return;
+            const img = new Image();
+            img.onload = () => {
+                canvas.width = img.width;
+                canvas.height = img.height;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(img, 0, 0, img.width, img.height);
+                const rx = box.x * img.width;
+                const ry = box.y * img.height;
+                const rw = box.w * img.width;
+                const rh = box.h * img.height;
+                if (!revealed) {
+                    ctx.fillStyle = '#4F46E5';
+                    ctx.fillRect(rx, ry, rw, rh);
+                    ctx.strokeStyle = '#FFFFFF';
+                    ctx.lineWidth = Math.max(3, img.width * 0.005);
+                    ctx.strokeRect(rx, ry, rw, rh);
+                } else {
+                    ctx.strokeStyle = '#10B981';
+                    ctx.lineWidth = Math.max(4, img.width * 0.006);
+                    ctx.strokeRect(rx, ry, rw, rh);
+                }
+            };
+            img.src = imageData;
+        }
+
+        /* =========================================
+           TAB 3: CÀI ĐẶT / ĐỒNG BỘ JSON & APPS SCRIPT
+           ========================================= */
+        function saveGasUrl() {
+            const url = (document.getElementById('gas-url-input').value || '').trim() || DEFAULT_GAS_URL;
+            try {
+                localStorage.setItem(GAS_URL_KEY, url);
+                document.getElementById('gas-url-input').value = url;
+                document.getElementById('gas-status').textContent = 'Đã lưu URL Web App.';
+                showToast('Đã lưu URL Google Apps Script.');
+            } catch (e) {}
+        }
+
+        async function syncPushToGas(silent) {
+            const url = getGasUrl();
+            if (!url) {
+                if (!silent) showToast('Vui lòng nhập URL Web App trước.');
+                return;
+            }
+            const status = document.getElementById('gas-status');
+            if (!silent && status) status.textContent = 'Đang đẩy dữ liệu lên Google Sheets...';
+            try {
+                const resp = await fetch(url, {
+                    method: 'POST',
+                    body: JSON.stringify({ action: 'saveAll', decks: appData.decks, cards: appData.cards })
+                });
+                const res = await resp.json();
+                if (res && res.ok) {
+                    if (status) status.textContent = 'Đồng bộ lên Sheets thành công lúc ' + new Date().toLocaleTimeString('vi-VN');
+                    if (!silent) showToast('Đã đẩy dữ liệu lên Google Sheets!');
+                } else {
+                    throw new Error('Phản hồi không hợp lệ');
+                }
+            } catch (e) {
+                if (status) status.textContent = 'Không thể kết nối URL Apps Script (kiểm tra quyền Anyone khi triển khai).';
+                if (!silent) showToast('Lỗi đồng bộ lên Sheets.');
+            }
+        }
+
+        async function syncPullFromGas(silent) {
+            const url = getGasUrl();
+            if (!url) {
+                if (!silent) showToast('Vui lòng nhập URL Web App trước.');
+                return;
+            }
+            const status = document.getElementById('gas-status');
+            if (!silent && status) status.textContent = 'Đang tải dữ liệu từ Google Sheets...';
+            try {
+                const sep = url.indexOf('?') === -1 ? '?' : '&';
+                const resp = await fetch(url + sep + 'action=getAll');
+                const res = await resp.json();
+                if (res && res.ok && Array.isArray(res.decks) && Array.isArray(res.cards)) {
+                    if (res.decks.length > 0 || res.cards.length > 0) {
+                        appData = { decks: res.decks, cards: res.cards };
+                        try {
+                            localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+                        } catch (err) {}
+                        renderDashboard();
+                        if (status) status.textContent = 'Đã tải về ' + res.decks.length + ' bộ thẻ và ' + res.cards.length + ' thẻ.';
+                        if (!silent) showToast('Đã tải dữ liệu từ Google Sheets!');
+                    } else if (status) {
+                        status.textContent = 'Google Sheets đang trống, giữ dữ liệu mẫu hiện tại.';
+                    }
+                } else {
+                    throw new Error('Dữ liệu sai định dạng');
+                }
+            } catch (e) {
+                if (status) status.textContent = 'Không thể tải dữ liệu từ Apps Script.';
+                if (!silent) showToast('Lỗi tải dữ liệu từ Sheets.');
+            }
+        }
+
+        function exportJsonBackup() {
+            try {
+                const blob = new Blob([JSON.stringify(appData, null, 2)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'snapcard-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+                showToast('Đã xuất file JSON sao lưu.');
+            } catch (e) {
+                showToast('Không thể xuất file sao lưu.');
+            }
+        }
+
+        function importJsonBackup(files) {
+            const file = files && files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = e => {
+                try {
+                    const parsed = JSON.parse(e.target.result);
+                    if (parsed && Array.isArray(parsed.decks) && Array.isArray(parsed.cards)) {
+                        appData = parsed;
+                        saveStorage();
+                        renderDashboard();
+                        showToast('Đã nhập file JSON thành công!');
+                    } else {
+                        showToast('File JSON không đúng cấu trúc SnapCard.');
+                    }
+                } catch (err) {
+                    showToast('Lỗi đọc file JSON.');
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        function resetToSampleData() {
+            appData = getSampleData();
+            saveStorage();
+            renderDashboard();
+            showToast('Đã khôi phục 2 bộ thẻ mẫu.');
+        }
+
+        /* =========================================
+           PHÍM TẮT KHI ÔN TẬP
+           ========================================= */
+        document.addEventListener('keydown', e => {
+            const overlay = document.getElementById('study-overlay');
+            if (!overlay || overlay.classList.contains('hidden')) return;
+
+            if (e.code === 'Space') {
+                e.preventDefault();
+                flipStudyCard();
+            } else if (isCardFlipped && ['1', '2', '3', '4'].indexOf(e.key) !== -1) {
+                rateCurrentCard(Number(e.key));
+            } else if (e.key === 'Escape') {
+                closeStudyMode();
+            }
+        });
+
+        /* =========================================
+           KHỞI CHẠY ỨNG DỤNG
+           ========================================= */
+        window.addEventListener('DOMContentLoaded', () => {
+            loadStorage();
+            setupOccCanvasEvents();
+            switchTab('decks');
+            syncPullFromGas(true);
+        });
+    </script>
+</body>
+</html>
