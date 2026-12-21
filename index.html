@@ -719,11 +719,12 @@
                         appData = parsed;
                     } else {
                         appData = getSampleData();
-                        saveStorage();
+                        localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
                     }
                 } else {
                     appData = getSampleData();
-                    saveStorage();
+                    // Chỉ lưu cục bộ dữ liệu mẫu, TUYỆT ĐỐI KHÔNG tự đẩy đè lên Google Sheets khi mới mở app
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
                 }
             } catch (e) {
                 appData = getSampleData();
@@ -2002,6 +2003,7 @@
             try {
                 const resp = await fetch(url, {
                     method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                     body: JSON.stringify({ action: 'saveAll', decks: appData.decks, cards: appData.cards })
                 });
                 const res = await resp.json();
