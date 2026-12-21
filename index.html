@@ -66,7 +66,10 @@
                 </div>
                 <div class="leading-tight">
                     <div class="font-bold text-slate-900 text-base tracking-tight">SnapCard AI</div>
-                    <div class="text-[11px] text-slate-500 hidden sm:block">Ôn tập thông minh từ trang sách</div>
+                    <div class="flex items-center gap-1.5 text-[11px] text-slate-500">
+                        <span id="header-sync-dot" class="inline-block w-2 h-2 rounded-full bg-slate-300"></span>
+                        <span id="header-sync-text">Đang kiểm tra đồng bộ...</span>
+                    </div>
                 </div>
             </div>
 
@@ -344,11 +347,19 @@
                     <button onclick="saveGasUrl()" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium transition">
                         Lưu URL
                     </button>
-                    <button onclick="syncPushToGas()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition">
+                    <button onclick="syncPushToGas(false)" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition">
                         Đẩy dữ liệu lên Sheets (saveAll)
                     </button>
-                    <button onclick="syncPullFromGas()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition">
+                    <button onclick="syncPullFromGas(false)" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition">
                         Tải từ Sheets về máy (getAll)
+                    </button>
+                </div>
+                <div class="flex flex-wrap gap-2 pt-3 border-t border-slate-100">
+                    <button onclick="syncPushToDrive()" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold transition">
+                        ☁️ Sao lưu lên Google Drive
+                    </button>
+                    <button onclick="syncPullFromDrive()" class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold transition">
+                        📥 Đồng bộ từ Google Drive
                     </button>
                 </div>
                 <p id="gas-status" class="text-xs text-slate-500"></p>
@@ -1982,6 +1993,18 @@
         /* =========================================
            TAB 3: CÀI ĐẶT / ĐỒNG BỘ JSON & APPS SCRIPT
            ========================================= */
+        function setHeaderSyncStatus(mode, text) {
+            const dot = document.getElementById('header-sync-dot');
+            const label = document.getElementById('header-sync-text');
+            if (!dot || !label) return;
+            dot.className = 'inline-block w-2 h-2 rounded-full ' + (
+                mode === 'ok' ? 'bg-emerald-500' :
+                mode === 'syncing' ? 'bg-amber-400 animate-pulse' :
+                mode === 'error' ? 'bg-rose-500' : 'bg-slate-300'
+            );
+            label.textContent = text;
+        }
+
         function saveGasUrl() {
             const url = (document.getElementById('gas-url-input').value || '').trim() || DEFAULT_GAS_URL;
             try {
@@ -1999,23 +2022,137 @@
                 return;
             }
             const status = document.getElementById('gas-status');
+            setHeaderSyncStatus('syncing', 'Đang đẩy lên Sheets...');
             if (!silent && status) status.textContent = 'Đang đẩy dữ liệu lên Google Sheets...';
             try {
                 const resp = await fetch(url, {
                     method: 'POST',
+                    redirect: 'follow',
+                    cache: 'no-store',
                     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                     body: JSON.stringify({ action: 'saveAll', decks: appData.decks, cards: appData.cards })
                 });
                 const res = await resp.json();
                 if (res && res.ok) {
+                    setHeaderSyncStatus('ok', 'Đã đồng bộ Sheets');
                     if (status) status.textContent = 'Đồng bộ lên Sheets thành công lúc ' + new Date().toLocaleTimeString('vi-VN');
                     if (!silent) showToast('Đã đẩy dữ liệu lên Google Sheets!');
                 } else {
                     throw new Error('Phản hồi không hợp lệ');
                 }
             } catch (e) {
+                setHeaderSyncStatus('error', 'Chưa đồng bộ được');
                 if (status) status.textContent = 'Không thể kết nối URL Apps Script (kiểm tra quyền Anyone khi triển khai).';
                 if (!silent) showToast('Lỗi đồng bộ lên Sheets.');
+            }
+        }
+
+        async function syncPullFromGas(silent) {
+            const url = getGasUrl();
+            if (!url) {
+                if (!silent) showToast('Vui lòng nhập URL Web App trước.');
+                return;
+            }
+            const status = document.getElementById('gas-status');
+            setHeaderSyncStatus('syncing', 'Đang tải từ Sheets...');
+            if (!silent && status) status.textContent = 'Đang tải dữ liệu từ Google Sheets...';
+            try {
+                const sep = url.indexOf('?') === -1 ? '?' : '&';
+                const resp = await fetch(url + sep + 'action=getAll&_t=' + Date.now(), {
+                    method: 'GET',
+                    redirect: 'follow',
+                    cache: 'no-store'
+                });
+                const res = await resp.json();
+                if (res && res.ok && Array.isArray(res.decks) && Array.isArray(res.cards)) {
+                    if (res.decks.length > 0 || res.cards.length > 0) {
+                        appData = { decks: res.decks, cards: res.cards };
+                        try {
+                            localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+                        } catch (err) {}
+                        renderDashboard();
+                        setHeaderSyncStatus('ok', 'Đã đồng bộ (' + res.cards.length + ' thẻ)');
+                        if (status) status.textContent = 'Đã tải về ' + res.decks.length + ' bộ thẻ và ' + res.cards.length + ' thẻ.';
+                        if (!silent) showToast('Đã tải dữ liệu từ Google Sheets!');
+                    } else {
+                        setHeaderSyncStatus('ok', 'Sheets đang trống');
+                        if (status) status.textContent = 'Google Sheets đang trống, giữ dữ liệu mẫu hiện tại.';
+                    }
+                } else {
+                    throw new Error('Dữ liệu sai định dạng');
+                }
+            } catch (e) {
+                setHeaderSyncStatus('error', 'Dùng bản cục bộ');
+                if (status) status.textContent = 'Không thể tải dữ liệu từ Apps Script.';
+                if (!silent) showToast('Lỗi tải dữ liệu từ Sheets.');
+            }
+        }
+
+        async function syncPushToDrive() {
+            const url = getGasUrl();
+            if (!url) {
+                showToast('Vui lòng nhập URL Web App trước.');
+                return;
+            }
+            const status = document.getElementById('gas-status');
+            setHeaderSyncStatus('syncing', 'Đang sao lưu Drive...');
+            if (status) status.textContent = 'Đang sao lưu file JSON lên Google Drive...';
+            try {
+                const resp = await fetch(url, {
+                    method: 'POST',
+                    redirect: 'follow',
+                    cache: 'no-store',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ action: 'saveDrive', decks: appData.decks, cards: appData.cards })
+                });
+                const res = await resp.json();
+                if (res && res.ok) {
+                    setHeaderSyncStatus('ok', 'Đã sao lưu Drive');
+                    if (status) status.textContent = 'Đã sao lưu lên Google Drive thành công (' + (res.fileName || 'snapcard-backup.json') + ') lúc ' + new Date().toLocaleTimeString('vi-VN');
+                    showToast('Đã sao lưu lên Google Drive!');
+                } else {
+                    throw new Error((res && res.error) || 'Chưa hỗ trợ saveDrive trong Code.gs');
+                }
+            } catch (e) {
+                setHeaderSyncStatus('error', 'Lỗi sao lưu Drive');
+                if (status) status.textContent = 'Lỗi sao lưu Google Drive: ' + e.message;
+                showToast('Cần cập nhật thêm saveDrive vào Code.gs để sao lưu lên Drive.');
+            }
+        }
+
+        async function syncPullFromDrive() {
+            const url = getGasUrl();
+            if (!url) {
+                showToast('Vui lòng nhập URL Web App trước.');
+                return;
+            }
+            const status = document.getElementById('gas-status');
+            setHeaderSyncStatus('syncing', 'Đang tải từ Drive...');
+            if (status) status.textContent = 'Đang tải bản sao lưu từ Google Drive...';
+            try {
+                const sep = url.indexOf('?') === -1 ? '?' : '&';
+                const resp = await fetch(url + sep + 'action=loadDrive&_t=' + Date.now(), {
+                    method: 'GET',
+                    redirect: 'follow',
+                    cache: 'no-store'
+                });
+                const res = await resp.json();
+                if (res && res.ok && Array.isArray(res.decks) && Array.isArray(res.cards)) {
+                    appData = { decks: res.decks, cards: res.cards };
+                    try {
+                        localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+                    } catch (err) {}
+                    renderDashboard();
+                    setHeaderSyncStatus('ok', 'Đã đồng bộ Drive (' + res.cards.length + ' thẻ)');
+                    if (status) status.textContent = 'Đã khôi phục ' + res.decks.length + ' bộ thẻ và ' + res.cards.length + ' thẻ từ Google Drive.';
+                    showToast('Đã đồng bộ từ Google Drive!');
+                } else {
+                    throw new Error((res && res.error) || 'Chưa có file sao lưu hoặc chưa thêm loadDrive trong Code.gs');
+                }
+            } catch (e) {
+                setHeaderSyncStatus('error', 'Lỗi tải từ Drive');
+                if (status) status.textContent = 'Lỗi tải từ Google Drive: ' + e.message;
+                showToast('Chưa tải được từ Google Drive.');
             }
         }
 
