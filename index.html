@@ -428,8 +428,11 @@
         <label class="text-sm font-medium text-slate-700">Số thẻ / cụm:</label>
         <select id="blockSizeSelect" class="px-3 py-1.5 rounded-xl border border-slate-200 text-sm bg-white">
           <option value="5">5 thẻ / cụm</option>
-          <option value="10" selected>10 thẻ / cụm</option>
+          <option value="10">10 thẻ / cụm</option>
           <option value="15">15 thẻ / cụm</option>
+          <option value="30" selected>30 thẻ / cụm</option>
+          <option value="50">50 thẻ / cụm</option>
+          <option value="all">Toàn bộ thẻ</option>
         </select>
       </div>
       <div class="flex gap-2 pt-2">
@@ -1252,7 +1255,8 @@ ${sourceText ? `\nGhi chú bổ sung:\n${sourceText}` : ""}`;
     function startBlockReview() {
       const ids = Array.from(document.querySelectorAll(".block-deck-check:checked")).map(el => el.value);
       if (ids.length === 0) return showToast("Chọn ít nhất 1 bộ thẻ.");
-      const size = Number(document.getElementById("blockSizeSelect").value) || 10;
+      const rawSize = document.getElementById("blockSizeSelect").value;
+      const size = rawSize === "all" ? Infinity : (Number(rawSize) || 30);
       const pools = ids.map(id => {
         const all = state.cards.filter(c => c.deckId === id);
         const active = all.filter(isCardActiveToday);
