@@ -449,10 +449,15 @@
                                 </blockquote>
 
                                 <div>
-                                    <button id="btn-study-explain" onclick="event.stopPropagation(); explainCurrentStudyCard();" class="px-3.5 py-1.5 rounded-full bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-xs font-semibold transition">
-                                        🧠 Giải thích sâu / So sánh (AI)
-                                    </button>
-                                    <div id="study-explain-box" class="hidden mt-2 p-3 rounded-xl bg-indigo-50/60 border border-indigo-100 text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-wrap"></div>
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <button id="btn-study-explain" onclick="event.stopPropagation(); explainCurrentStudyCard();" class="px-3.5 py-1.5 rounded-full bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-xs font-semibold transition">
+                                            🧠 Giải thích sâu / So sánh (AI)
+                                        </button>
+                                        <button id="btn-study-chat" onclick="event.stopPropagation(); openAiChatModal();" class="px-3.5 py-1.5 rounded-full bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 text-xs font-semibold transition">
+                                            💬 Hỏi thêm AI
+                                        </button>
+                                    </div>
+                                    <div id="study-explain-box" class="hidden mt-2 p-3 rounded-xl bg-indigo-50/60 border border-indigo-100 text-xs sm:text-sm text-slate-700 leading-relaxed space-y-1"></div>
                                 </div>
                             </div>
 
@@ -523,39 +528,25 @@
     </div>
 
     <!-- =========================================
-         MODAL: THÊM / SỬA THẺ
+         MODAL: CHAT VỚI AI ĐÀO SÂU VẤN ĐỀ
          ========================================= -->
-    <div id="card-modal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
-        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg p-6 space-y-4">
-            <h3 id="card-modal-title" class="text-lg font-bold text-slate-900">Thêm thẻ mới</h3>
-            <div class="space-y-3 max-h-[65vh] overflow-y-auto pr-1">
-                <div>
-                    <label class="block text-xs font-medium text-slate-600 mb-1">Loại thẻ</label>
-                    <select id="card-modal-type" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm">
-                        <option value="basic">Hỏi - Đáp thường (Basic)</option>
-                        <option value="contrast">⚖️ Bẫy phân biệt (Contrast)</option>
-                    </select>
+    <div id="ai-chat-modal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg flex flex-col h-[78vh] max-h-[640px] overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3 bg-slate-50/70">
+                <div class="min-w-0">
+                    <h3 class="text-sm sm:text-base font-bold text-slate-900">Chat với AI về thẻ này</h3>
+                    <p id="ai-chat-context-title" class="text-[11px] text-slate-500 truncate"></p>
                 </div>
-                <div>
-                    <label class="block text-xs font-medium text-slate-600 mb-1">Mặt trước (Câu hỏi)</label>
-                    <textarea id="card-modal-front" rows="3" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" placeholder="Nhập câu hỏi..."></textarea>
-                </div>
-                <div>
-                    <label class="block text-xs font-medium text-slate-600 mb-1">Mặt sau (Đáp án)</label>
-                    <textarea id="card-modal-back" rows="3" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" placeholder="Nhập đáp án..."></textarea>
-                </div>
-                <div>
-                    <label class="block text-xs font-medium text-slate-600 mb-1">Gợi ý (Hint - tùy chọn)</label>
-                    <input id="card-modal-hint" type="text" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" placeholder="Từ khóa mồi...">
-                </div>
-                <div>
-                    <label class="block text-xs font-medium text-slate-600 mb-1">Trích dẫn nguồn trang sách (Snippet - tùy chọn)</label>
-                    <textarea id="card-modal-snippet" rows="2" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" placeholder="1-2 câu trích nguyên văn từ sách..."></textarea>
-                </div>
+                <button onclick="closeAiChatModal()" class="w-8 h-8 rounded-full hover:bg-slate-200 text-slate-500 text-xl leading-none flex items-center justify-center">&times;</button>
             </div>
-            <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
-                <button onclick="closeCardModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 text-sm font-medium">Hủy</button>
-                <button onclick="saveCardModal()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">Lưu thẻ</button>
+
+            <div id="ai-chat-messages" class="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/40"></div>
+
+            <div class="p-3 border-t border-slate-200 bg-white flex items-center gap-2">
+                <input id="ai-chat-input" type="text" placeholder="Hỏi sâu hơn (VD: Cho ví dụ lâm sàng, so sánh với...)" onkeydown="if(event.key==='Enter'){event.preventDefault();sendAiChatMessage();}" class="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
+                <button id="btn-ai-chat-send" onclick="sendAiChatMessage()" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition shrink-0 disabled:opacity-60">
+                    Gửi
+                </button>
             </div>
         </div>
     </div>
@@ -778,16 +769,21 @@
                 .replace(/'/g, '&#39;');
         }
 
-        let toastTimer = null;
-        function showToast(msg) {
-            const box = document.getElementById('toast-box');
-            if (!box) return;
-            box.textContent = msg;
-            box.classList.remove('hidden');
-            if (toastTimer) clearTimeout(toastTimer);
-            toastTimer = setTimeout(() => {
-                box.classList.add('hidden');
-            }, 3000);
+        function formatAIMarkdown(str) {
+            let safe = escapeHtml(str || '');
+            // Chuyển **in đậm** và *in nghiêng* thành thẻ HTML sạch
+            safe = safe.replace(/\*\*(.*?)\*\*/g, '<strong class="font-semibold text-slate-900">$1</strong>');
+            safe = safe.replace(/(^|[^\*])\*([^\*\n]+)\*/g, '$1<em class="italic">$2</em>');
+            // Chuyển các dòng gạch đầu dòng (* hoặc -) thành danh sách gọn đẹp
+            const lines = safe.split('\n').map(line => {
+                const trimmed = line.trim();
+                if (/^[\*\-•]\s+/.test(trimmed)) {
+                    return '<div class="flex items-start gap-2 my-1"><span class="text-indigo-500 font-bold leading-snug">•</span><span class="flex-1">' + trimmed.replace(/^[\*\-•]\s+/, '') + '</span></div>';
+                }
+                if (trimmed === '') return '<div class="h-1.5"></div>';
+                return '<div class="my-0.5">' + trimmed + '</div>';
+            });
+            return lines.join('');
         }
 
         /* =========================================
@@ -1230,11 +1226,11 @@
             const exBox = document.getElementById('study-explain-box');
             const exBtn = document.getElementById('btn-study-explain');
             if (card.aiExplain) {
-                exBox.textContent = card.aiExplain;
+                exBox.innerHTML = formatAIMarkdown(card.aiExplain);
                 exBox.classList.remove('hidden');
                 exBtn.textContent = '🧠 Ẩn / Hiện giải thích AI';
             } else {
-                exBox.textContent = '';
+                exBox.innerHTML = '';
                 exBox.classList.add('hidden');
                 exBtn.textContent = '🧠 Giải thích sâu / So sánh (AI)';
             }
@@ -1309,9 +1305,109 @@
                 card.aiExplain = '• Điểm cốt lõi: ' + card.back.split('\n')[0] + '\n• Mẹo nhớ: Liên hệ trực tiếp với từ khóa gợi ý "' + (card.hint || 'trọng tâm') + '" để truy xuất nhanh hơn khi ôn xen kẽ.\n• (Đang dùng chế độ giải thích ngoại tuyến — hãy dán Gemini API Key trong tab Cài đặt / Đồng bộ).';
             } finally {
                 saveStorage();
-                box.textContent = card.aiExplain;
+                box.innerHTML = formatAIMarkdown(card.aiExplain);
                 btn.textContent = '🧠 Ẩn / Hiện giải thích AI';
                 btn.disabled = false;
+            }
+        }
+
+        /* =========================================
+           CHAT VỚI AI ĐÀO SÂU VẤN ĐỀ
+           ========================================= */
+        let aiChatHistory = []; // [{ role: 'user'|'model', text: '' }]
+
+        function openAiChatModal() {
+            const item = studyQueue[studyIndex];
+            if (!item) return;
+            const card = item.card;
+            document.getElementById('ai-chat-context-title').textContent = card.front;
+            aiChatHistory = [];
+            const msgBox = document.getElementById('ai-chat-messages');
+            msgBox.innerHTML =
+                '<div class="flex justify-start">' +
+                    '<div class="max-w-[85%] rounded-2xl rounded-tl-sm bg-white border border-slate-200 px-3.5 py-2.5 text-xs sm:text-sm text-slate-700 shadow-sm space-y-1">' +
+                        '<div>Mình đã nắm nội dung thẻ <strong>' + escapeHtml(card.front.slice(0, 80)) + (card.front.length > 80 ? '...' : '') + '</strong>.</div>' +
+                        '<div class="text-slate-500">Bạn muốn đào sâu điểm nào? (Ví dụ: cơ chế, ví dụ thực tế, hoặc phân biệt với khái niệm tương tự)</div>' +
+                    '</div>' +
+                '</div>';
+            document.getElementById('ai-chat-input').value = '';
+            document.getElementById('ai-chat-modal').classList.remove('hidden');
+            setTimeout(() => document.getElementById('ai-chat-input').focus(), 100);
+        }
+
+        function closeAiChatModal() {
+            document.getElementById('ai-chat-modal').classList.add('hidden');
+        }
+
+        function appendAiChatBubble(role, text) {
+            const msgBox = document.getElementById('ai-chat-messages');
+            const wrap = document.createElement('div');
+            if (role === 'user') {
+                wrap.className = 'flex justify-end';
+                wrap.innerHTML = '<div class="max-w-[85%] rounded-2xl rounded-tr-sm bg-indigo-600 text-white px-3.5 py-2.5 text-xs sm:text-sm shadow-sm whitespace-pre-wrap">' + escapeHtml(text) + '</div>';
+            } else {
+                wrap.className = 'flex justify-start';
+                wrap.innerHTML = '<div class="max-w-[88%] rounded-2xl rounded-tl-sm bg-white border border-slate-200 text-slate-700 px-3.5 py-2.5 text-xs sm:text-sm shadow-sm leading-relaxed">' + formatAIMarkdown(text) + '</div>';
+            }
+            msgBox.appendChild(wrap);
+            msgBox.scrollTop = msgBox.scrollHeight;
+            return wrap;
+        }
+
+        async function sendAiChatMessage() {
+            const item = studyQueue[studyIndex];
+            if (!item) return;
+            const input = document.getElementById('ai-chat-input');
+            const text = (input.value || '').trim();
+            if (!text) return;
+
+            const card = item.card;
+            input.value = '';
+            appendAiChatBubble('user', text);
+            aiChatHistory.push({ role: 'user', text: text });
+
+            const btn = document.getElementById('btn-ai-chat-send');
+            btn.disabled = true;
+            const loadingEl = appendAiChatBubble('model', 'Đang suy nghĩ...');
+
+            const systemContext =
+                'Bạn là gia sư AI thân thiện, giải thích dễ hiểu bằng tiếng Việt. ' +
+                'Người dùng đang ôn tập flashcard:\n' +
+                '- Môn: ' + (item.subject || 'Chung') + '\n' +
+                '- Câu hỏi: ' + card.front + '\n' +
+                '- Đáp án: ' + card.back + '\n' +
+                (card.snippet ? '- Trích dẫn sách: ' + card.snippet + '\n' : '') +
+                'Hãy trả lời ngắn gọn, đúng trọng tâm, dễ nhớ.';
+
+            const contents = [
+                { role: 'user', parts: [{ text: systemContext }] },
+                { role: 'model', parts: [{ text: 'Đã hiểu ngữ cảnh thẻ học. Mời bạn đặt câu hỏi.' }] }
+            ];
+            aiChatHistory.forEach(m => {
+                contents.push({ role: m.role, parts: [{ text: m.text }] });
+            });
+
+            try {
+                const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=' + getActiveApiKey();
+                const resp = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ contents: contents })
+                });
+                if (!resp.ok) throw new Error('HTTP ' + resp.status);
+                const data = await resp.json();
+                const reply = data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts && data.candidates[0].content.parts[0]
+                    ? data.candidates[0].content.parts[0].text.trim()
+                    : 'Mình chưa nhận được câu trả lời rõ ràng, bạn thử hỏi lại nhé.';
+                loadingEl.remove();
+                appendAiChatBubble('model', reply);
+                aiChatHistory.push({ role: 'model', text: reply });
+            } catch (e) {
+                loadingEl.remove();
+                appendAiChatBubble('model', 'Không thể kết nối Gemini API. Vui lòng kiểm tra lại API Key trong tab **Cài đặt / Đồng bộ**.');
+            } finally {
+                btn.disabled = false;
+                input.focus();
             }
         }
 
@@ -1838,13 +1934,20 @@
             const overlay = document.getElementById('study-overlay');
             if (!overlay || overlay.classList.contains('hidden')) return;
 
+            const tag = (document.activeElement && document.activeElement.tagName || '').toLowerCase();
+            const chatOpen = !document.getElementById('ai-chat-modal').classList.contains('hidden');
+            if (e.key === 'Escape') {
+                if (chatOpen) closeAiChatModal();
+                else closeStudyMode();
+                return;
+            }
+            if (chatOpen || tag === 'input' || tag === 'textarea') return;
+
             if (e.code === 'Space') {
                 e.preventDefault();
                 flipStudyCard();
             } else if (isCardFlipped && ['1', '2', '3', '4'].indexOf(e.key) !== -1) {
                 rateCurrentCard(Number(e.key));
-            } else if (e.key === 'Escape') {
-                closeStudyMode();
             }
         });
 
