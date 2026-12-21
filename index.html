@@ -1591,6 +1591,42 @@
             renderAiDocPreviews();
         }
 
+        function handleBookImages(files) {
+            if (!files || files.length === 0) return;
+            Array.from(files).forEach(file => {
+                if (!file.type || !file.type.startsWith('image/')) return;
+                const reader = new FileReader();
+                reader.onload = e => {
+                    const dataUrl = String(e.target.result || '');
+                    const parts = dataUrl.split(',');
+                    if (parts.length < 2) return;
+                    aiUploadedImages.push({
+                        mimeType: file.type || 'image/jpeg',
+                        base64: parts[1],
+                        dataUrl: dataUrl
+                    });
+                    renderAiImagePreviews();
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+
+        function renderAiImagePreviews() {
+            const wrap = document.getElementById('ai-images-preview');
+            if (!wrap) return;
+            wrap.innerHTML = aiUploadedImages.map((img, i) => (
+                '<div class="relative group">' +
+                    '<img src="' + img.dataUrl + '" alt="Ảnh trang sách" class="w-16 h-16 object-cover rounded-xl border border-slate-200 shadow-sm">' +
+                    '<button type="button" onclick="removeAiImage(' + i + ')" class="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-500 text-white text-xs font-bold flex items-center justify-center shadow">&times;</button>' +
+                '</div>'
+            )).join('');
+        }
+
+        function removeAiImage(idx) {
+            aiUploadedImages.splice(idx, 1);
+            renderAiImagePreviews();
+        }
+
         function getOrCreateTargetDeck(selectId, nameInputId, subjectInputId, fallbackName, fallbackSubject) {
             const selVal = document.getElementById(selectId).value;
             if (selVal !== '__new__') {
@@ -1681,7 +1717,8 @@
                 showToast('Đã tạo ' + cards.length + ' thẻ mới!');
                 openDeckDetail(deck.id);
             } catch (e) {
-                showToast('Chưa kết nối được Gemini API. Bạn có thể bấm "Tạo nhanh từ văn bản mẫu" để test luồng.');
+                const msg = (e && e.message) ? e.message : 'Lỗi không xác định';
+                showToast('Lỗi Gemini AI: ' + msg);
             } finally {
                 btn.disabled = false;
                 btn.textContent = 'Tạo Flashcard bằng Gemini AI';
