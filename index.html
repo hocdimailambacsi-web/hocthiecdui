@@ -6,6 +6,9 @@
     <title>SnapCard AI - Flashcard Thông Minh Từ Trang Sách</title>
     <!-- Tải Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Thư viện đọc file Word (.docx) và Excel (.xlsx/.xls) trực tiếp trên trình duyệt -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <style>
         body {
             background-color: #F8FAFC;
@@ -191,7 +194,7 @@
 
                 <!-- Khu vực chụp / tải nhiều ảnh -->
                 <div class="border-2 border-dashed border-slate-300 rounded-2xl p-6 text-center space-y-3 bg-slate-50/60">
-                    <div class="text-sm font-medium text-slate-700">Chụp trực tiếp trang sách hoặc tải nhiều ảnh cùng lúc</div>
+                    <div class="text-sm font-medium text-slate-700">Chụp trực tiếp trang sách, tải nhiều ảnh hoặc tệp tài liệu (PDF, Word, Excel, TXT)</div>
                     <div class="flex flex-wrap items-center justify-center gap-2">
                         <label class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold cursor-pointer shadow-sm transition">
                             Chụp bằng Camera sau
@@ -201,7 +204,14 @@
                             Chọn nhiều ảnh
                             <input type="file" accept="image/*" multiple onchange="handleBookImages(this.files)" class="hidden">
                         </label>
+                        <label class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold cursor-pointer shadow-sm transition">
+                            📄 Tải file (PDF/DOCX/XLSX)
+                            <input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,application/pdf,text/plain" multiple onchange="handleDocumentFiles(this.files)" class="hidden">
+                        </label>
                     </div>
+                    <div id="ai-images-preview" class="flex flex-wrap justify-center gap-2 pt-2"></div>
+                    <div id="ai-docs-preview" class="flex flex-wrap justify-center gap-2"></div>
+                </div>
                     <div id="ai-images-preview" class="flex flex-wrap justify-center gap-2 pt-2"></div>
                 </div>
 
@@ -576,6 +586,8 @@
 
         // Trạng thái ảnh upload cho AI
         let aiUploadedImages = []; // [{ mimeType, base64, dataUrl }]
+        // Trạng thái file tài liệu upload cho AI (PDF, DOCX, XLSX, CSV, TXT)
+        let aiUploadedDocs = []; // [{ name, type: 'inline'|'text', mimeType?, base64?, text? }]
 
         // Trạng thái Image Occlusion
         let occImageDataUrl = null;
@@ -1469,6 +1481,83 @@
             renderAiImagePreviews();
         }
 
+        async function handleDocumentFiles(files) {
+            if (!files || files.length === 0) return;
+            for (const file of Array.from(files)) {
+                const name = file.name || 'tai-lieu';
+                const ext = (name.split('.').pop() || '').toLowerCase();
+                try {
+                    if (ext === 'pdf') {
+                        const base64 = await readFileAsBase64(file);
+                        aiUploadedDocs.push({ name: name, type: 'inline', mimeType: 'application/pdf', base64: base64 });
+                    } else if (ext === 'docx') {
+                        if (typeof mammoth === 'undefined') {
+                            showToast('Chưa tải được thư viện đọc Word (.docx).');
+                            continue;
+                        }
+                        const arrayBuf = await file.arrayBuffer();
+                        const result = await mammoth.extractRawText({ arrayBuffer: arrayBuf });
+                        aiUploadedDocs.push({ name: name, type: 'text', text: (result.value || '').trim() });
+                    } else if (ext === 'xlsx' || ext === 'xls' || ext === 'csv') {
+                        if (typeof XLSX === 'undefined') {
+                            showToast('Chưa tải được thư viện đọc Excel (.xlsx).');
+                            continue;
+                        }
+                        const arrayBuf = await file.arrayBuffer();
+                        const wb = XLSX.read(arrayBuf, { type: 'array' });
+                        let combined = '';
+                        wb.SheetNames.forEach(sName => {
+                            const sheet = wb.Sheets[sName];
+                            const csv = XLSX.utils.sheet_to_csv(sheet);
+                            if (csv.trim()) combined += '\n--- Sheet: ' + sName + ' ---\n' + csv.trim() + '\n';
+                        });
+                        aiUploadedDocs.push({ name: name, type: 'text', text: combined.trim() });
+                    } else if (ext === 'txt' || file.type === 'text/plain') {
+                        const text = await file.text();
+                        aiUploadedDocs.push({ name: name, type: 'text', text: (text || '').trim() });
+                    } else if (ext === 'doc') {
+                        showToast('File .doc cũ chưa được hỗ trợ trực tiếp — hãy lưu lại thành .docx hoặc .pdf nhé.');
+                        continue;
+                    } else {
+                        showToast('Định dạng .' + ext + ' chưa được hỗ trợ.');
+                        continue;
+                    }
+                    showToast('Đã đọc xong file: ' + name);
+                } catch (err) {
+                    showToast('Không đọc được file: ' + name);
+                }
+            }
+            renderAiDocPreviews();
+        }
+
+        function readFileAsBase64(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = e => {
+                    const dataUrl = String(e.target.result || '');
+                    resolve(dataUrl.split(',')[1] || '');
+                };
+                reader.onerror = () => reject(new Error('Read failed'));
+                reader.readAsDataURL(file);
+            });
+        }
+
+        function renderAiDocPreviews() {
+            const wrap = document.getElementById('ai-docs-preview');
+            if (!wrap) return;
+            wrap.innerHTML = aiUploadedDocs.map((doc, i) => (
+                '<div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium shadow-sm">' +
+                    '<span>📄 ' + escapeHtml(doc.name) + '</span>' +
+                    '<button type="button" onclick="removeAiDoc(' + i + ')" class="w-4 h-4 rounded-full bg-emerald-200 hover:bg-emerald-300 text-emerald-900 flex items-center justify-center leading-none">&times;</button>' +
+                '</div>'
+            )).join('');
+        }
+
+        function removeAiDoc(idx) {
+            aiUploadedDocs.splice(idx, 1);
+            renderAiDocPreviews();
+        }
+
         function getOrCreateTargetDeck(selectId, nameInputId, subjectInputId, fallbackName, fallbackSubject) {
             const selVal = document.getElementById(selectId).value;
             if (selVal !== '__new__') {
@@ -1488,8 +1577,8 @@
         }
 
         async function generateCardsFromAI() {
-            if (aiUploadedImages.length === 0) {
-                showToast('Hãy chụp/chọn ít nhất 1 ảnh trang sách hoặc bấm "Tạo nhanh từ văn bản mẫu".');
+            if (aiUploadedImages.length === 0 && aiUploadedDocs.length === 0) {
+                showToast('Hãy chụp/chọn ít nhất 1 ảnh, tải file tài liệu (PDF/DOCX/XLSX) hoặc bấm "Tạo nhanh từ văn bản mẫu".');
                 return;
             }
             const btn = document.getElementById('btn-ai-generate');
@@ -1498,15 +1587,23 @@
             const includeContrast = document.getElementById('ai-include-contrast').checked;
 
             btn.disabled = true;
-            btn.textContent = 'Đang đọc ảnh & tạo flashcard...';
+            btn.textContent = 'Đang đọc tài liệu & tạo flashcard...';
 
-            const prompt = 'Đọc kỹ các ảnh trang sách và tạo ' + count + ' thẻ flashcard tiếng Việt theo phong cách "' + style + '". ' +
+            const prompt = 'Đọc kỹ các ảnh trang sách và/hoặc tệp tài liệu đính kèm, sau đó tạo ' + count + ' thẻ flashcard tiếng Việt theo phong cách "' + style + '". ' +
                 (includeContrast ? 'Tự động thêm 1-2 thẻ type="contrast" so sánh các khái niệm dễ nhầm lẫn. ' : '') +
                 'Trả về JSON có dạng {"deckName":"...","cards":[{"front":"...","back":"...","hint":"...","snippet":"...","type":"basic|contrast"}]}.';
 
             const parts = [{ text: prompt }];
             aiUploadedImages.forEach(img => {
                 parts.push({ inlineData: { mimeType: img.mimeType, data: img.base64 } });
+            });
+            aiUploadedDocs.forEach(doc => {
+                if (doc.type === 'inline' && doc.base64) {
+                    parts.push({ inlineData: { mimeType: doc.mimeType, data: doc.base64 } });
+                } else if (doc.type === 'text' && doc.text) {
+                    const clipped = doc.text.length > 35000 ? doc.text.slice(0, 35000) + '\n...(đã rút gọn)' : doc.text;
+                    parts.push({ text: 'Nội dung tệp "' + doc.name + '":\n' + clipped });
+                }
             });
 
             try {
@@ -1544,7 +1641,9 @@
 
                 appData.cards.unshift(...cards);
                 aiUploadedImages = [];
+                aiUploadedDocs = [];
                 renderAiImagePreviews();
+                renderAiDocPreviews();
                 saveStorage();
                 showToast('Đã tạo ' + cards.length + ' thẻ mới!');
                 openDeckDetail(deck.id);
