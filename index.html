@@ -206,13 +206,21 @@
                         </label>
                         <label class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold cursor-pointer shadow-sm transition">
                             📄 Tải file (PDF/DOCX/XLSX)
-                            <input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,application/pdf,text/plain" multiple onchange="handleDocumentFiles(this.files)" class="hidden">
+                            <input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,application/pdf,text/plain" multiple onchange="handleDocumentFiles(this.files); this.value='';" class="hidden">
                         </label>
+                    </div>
+                    <!-- Thanh tiến độ % khi đang đọc file -->
+                    <div id="ai-upload-progress-wrap" class="hidden max-w-md mx-auto pt-1 space-y-1">
+                        <div class="flex items-center justify-between text-[11px] font-medium text-slate-600">
+                            <span id="ai-upload-progress-label" class="truncate pr-2">Đang tải file...</span>
+                            <span id="ai-upload-progress-pct" class="font-bold text-emerald-700 shrink-0">0%</span>
+                        </div>
+                        <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                            <div id="ai-upload-progress-bar" class="h-full bg-emerald-600 transition-all duration-150" style="width: 0%"></div>
+                        </div>
                     </div>
                     <div id="ai-images-preview" class="flex flex-wrap justify-center gap-2 pt-2"></div>
                     <div id="ai-docs-preview" class="flex flex-wrap justify-center gap-2"></div>
-                </div>
-                    <div id="ai-images-preview" class="flex flex-wrap justify-center gap-2 pt-2"></div>
                 </div>
 
                 <!-- Tùy chọn tạo thẻ -->
@@ -231,6 +239,9 @@
                             <option value="5">5 thẻ</option>
                             <option value="10" selected>10 thẻ</option>
                             <option value="15">15 thẻ</option>
+                            <option value="20">20 thẻ</option>
+                            <option value="25">25 thẻ</option>
+                            <option value="30">30 thẻ</option>
                         </select>
                     </div>
                 </div>
@@ -1437,48 +1448,29 @@
 
         function toggleAiNewDeckFields() {
             const isNew = document.getElementById('ai-target-deck').value === '__new__';
-            document.getElementById('ai-new-name-wrap').classList.toggle('hidden', !isNew);
             document.getElementById('ai-new-subject-wrap').classList.toggle('hidden', !isNew);
+            document.getElementById('ai-new-name-wrap').classList.toggle('hidden', !isNew);
         }
 
         function toggleOccNewDeckFields() {
             const isNew = document.getElementById('occ-target-deck').value === '__new__';
-            document.getElementById('occ-new-name-wrap').classList.toggle('hidden', !isNew);
             document.getElementById('occ-new-subject-wrap').classList.toggle('hidden', !isNew);
+            document.getElementById('occ-new-name-wrap').classList.toggle('hidden', !isNew);
         }
 
-        function handleBookImages(files) {
-            if (!files || files.length === 0) return;
-            Array.from(files).forEach(file => {
-                if (!file.type.startsWith('image/')) return;
-                const reader = new FileReader();
-                reader.onload = e => {
-                    const dataUrl = e.target.result;
-                    const parts = dataUrl.split(',');
-                    aiUploadedImages.push({
-                        mimeType: file.type,
-                        base64: parts[1] || '',
-                        dataUrl: dataUrl
-                    });
-                    renderAiImagePreviews();
-                };
-                reader.readAsDataURL(file);
-            });
-        }
-
-        function renderAiImagePreviews() {
-            const wrap = document.getElementById('ai-images-preview');
-            wrap.innerHTML = aiUploadedImages.map((img, i) => (
-                '<div class="relative w-20 h-20 rounded-xl overflow-hidden border border-slate-200 shadow-sm">' +
-                    '<img src="' + img.dataUrl + '" class="w-full h-full object-cover" alt="Trang sách">' +
-                    '<button type="button" onclick="removeAiImage(' + i + ')" class="absolute top-1 right-1 w-5 h-5 rounded-full bg-slate-900/70 text-white text-xs flex items-center justify-center">&times;</button>' +
-                '</div>'
-            )).join('');
-        }
-
-        function removeAiImage(idx) {
-            aiUploadedImages.splice(idx, 1);
-            renderAiImagePreviews();
+        function updateUploadProgress(show, label, pct, isError) {
+            const wrap = document.getElementById('ai-upload-progress-wrap');
+            const labelEl = document.getElementById('ai-upload-progress-label');
+            const pctEl = document.getElementById('ai-upload-progress-pct');
+            const barEl = document.getElementById('ai-upload-progress-bar');
+            if (!wrap) return;
+            wrap.classList.toggle('hidden', !show);
+            if (!show) return;
+            labelEl.textContent = label || 'Đang xử lý...';
+            pctEl.textContent = (typeof pct === 'number' ? Math.round(pct) : 0) + '%';
+            barEl.style.width = (typeof pct === 'number' ? Math.max(0, Math.min(100, pct)) : 0) + '%';
+            barEl.className = 'h-full transition-all duration-150 ' + (isError ? 'bg-rose-500' : 'bg-emerald-600');
+            pctEl.className = 'font-bold shrink-0 ' + (isError ? 'text-rose-600' : 'text-emerald-700');
         }
 
         async function handleDocumentFiles(files) {
@@ -1486,23 +1478,40 @@
             for (const file of Array.from(files)) {
                 const name = file.name || 'tai-lieu';
                 const ext = (name.split('.').pop() || '').toLowerCase();
+                const sizeMB = file.size / (1024 * 1024);
+
+                updateUploadProgress(true, 'Đang đọc: ' + name, 0, false);
                 try {
                     if (ext === 'pdf') {
-                        const base64 = await readFileAsBase64(file);
-                        aiUploadedDocs.push({ name: name, type: 'inline', mimeType: 'application/pdf', base64: base64 });
+                        if (sizeMB > 18) {
+                            updateUploadProgress(true, 'File PDF quá lớn (' + sizeMB.toFixed(1) + ' MB > 18 MB). Hãy nén hoặc chia nhỏ PDF.', 0, true);
+                            showToast('File PDF quá lớn (' + sizeMB.toFixed(1) + ' MB).');
+                            continue;
+                        }
+                        const base64 = await readFileAsBase64WithProgress(file, pct => {
+                            updateUploadProgress(true, 'Đang đọc PDF: ' + name, pct, false);
+                        });
+                        if (!base64) throw new Error('Dữ liệu PDF rỗng');
+                        aiUploadedDocs.push({ name: name, type: 'inline', mimeType: 'application/pdf', base64: base64, sizeText: sizeMB >= 1 ? sizeMB.toFixed(1) + ' MB' : Math.round(file.size / 1024) + ' KB' });
+                        updateUploadProgress(true, 'Đã sẵn sàng: ' + name, 100, false);
                     } else if (ext === 'docx') {
                         if (typeof mammoth === 'undefined') {
+                            updateUploadProgress(true, 'Chưa tải được thư viện đọc Word (.docx).', 0, true);
                             showToast('Chưa tải được thư viện đọc Word (.docx).');
                             continue;
                         }
+                        updateUploadProgress(true, 'Đang đọc Word: ' + name, 40, false);
                         const arrayBuf = await file.arrayBuffer();
                         const result = await mammoth.extractRawText({ arrayBuffer: arrayBuf });
-                        aiUploadedDocs.push({ name: name, type: 'text', text: (result.value || '').trim() });
+                        aiUploadedDocs.push({ name: name, type: 'text', text: (result.value || '').trim(), sizeText: Math.round(file.size / 1024) + ' KB' });
+                        updateUploadProgress(true, 'Đã sẵn sàng: ' + name, 100, false);
                     } else if (ext === 'xlsx' || ext === 'xls' || ext === 'csv') {
                         if (typeof XLSX === 'undefined') {
+                            updateUploadProgress(true, 'Chưa tải được thư viện đọc Excel (.xlsx).', 0, true);
                             showToast('Chưa tải được thư viện đọc Excel (.xlsx).');
                             continue;
                         }
+                        updateUploadProgress(true, 'Đang đọc Excel: ' + name, 40, false);
                         const arrayBuf = await file.arrayBuffer();
                         const wb = XLSX.read(arrayBuf, { type: 'array' });
                         let combined = '';
@@ -1511,33 +1520,45 @@
                             const csv = XLSX.utils.sheet_to_csv(sheet);
                             if (csv.trim()) combined += '\n--- Sheet: ' + sName + ' ---\n' + csv.trim() + '\n';
                         });
-                        aiUploadedDocs.push({ name: name, type: 'text', text: combined.trim() });
+                        aiUploadedDocs.push({ name: name, type: 'text', text: combined.trim(), sizeText: Math.round(file.size / 1024) + ' KB' });
+                        updateUploadProgress(true, 'Đã sẵn sàng: ' + name, 100, false);
                     } else if (ext === 'txt' || file.type === 'text/plain') {
+                        updateUploadProgress(true, 'Đang đọc TXT: ' + name, 50, false);
                         const text = await file.text();
-                        aiUploadedDocs.push({ name: name, type: 'text', text: (text || '').trim() });
+                        aiUploadedDocs.push({ name: name, type: 'text', text: (text || '').trim(), sizeText: Math.round(file.size / 1024) + ' KB' });
+                        updateUploadProgress(true, 'Đã sẵn sàng: ' + name, 100, false);
                     } else if (ext === 'doc') {
+                        updateUploadProgress(true, 'File .doc cũ chưa hỗ trợ — hãy lưu thành .docx hoặc .pdf.', 0, true);
                         showToast('File .doc cũ chưa được hỗ trợ trực tiếp — hãy lưu lại thành .docx hoặc .pdf nhé.');
                         continue;
                     } else {
+                        updateUploadProgress(true, 'Định dạng .' + ext + ' chưa được hỗ trợ.', 0, true);
                         showToast('Định dạng .' + ext + ' chưa được hỗ trợ.');
                         continue;
                     }
                     showToast('Đã đọc xong file: ' + name);
                 } catch (err) {
+                    updateUploadProgress(true, 'Lỗi đọc file ' + name + ': ' + (err && err.message ? err.message : 'không xác định'), 0, true);
                     showToast('Không đọc được file: ' + name);
                 }
             }
             renderAiDocPreviews();
         }
 
-        function readFileAsBase64(file) {
+        function readFileAsBase64WithProgress(file, onProgress) {
             return new Promise((resolve, reject) => {
                 const reader = new FileReader();
+                reader.onprogress = e => {
+                    if (e.lengthComputable && typeof onProgress === 'function') {
+                        onProgress((e.loaded / e.total) * 100);
+                    }
+                };
                 reader.onload = e => {
+                    if (typeof onProgress === 'function') onProgress(100);
                     const dataUrl = String(e.target.result || '');
                     resolve(dataUrl.split(',')[1] || '');
                 };
-                reader.onerror = () => reject(new Error('Read failed'));
+                reader.onerror = () => reject(new Error('Không thể đọc dữ liệu file'));
                 reader.readAsDataURL(file);
             });
         }
@@ -1547,7 +1568,7 @@
             if (!wrap) return;
             wrap.innerHTML = aiUploadedDocs.map((doc, i) => (
                 '<div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium shadow-sm">' +
-                    '<span>📄 ' + escapeHtml(doc.name) + '</span>' +
+                    '<span>📄 ' + escapeHtml(doc.name) + (doc.sizeText ? ' <span class="opacity-70">(' + escapeHtml(doc.sizeText) + ')</span>' : '') + '</span>' +
                     '<button type="button" onclick="removeAiDoc(' + i + ')" class="w-4 h-4 rounded-full bg-emerald-200 hover:bg-emerald-300 text-emerald-900 flex items-center justify-center leading-none">&times;</button>' +
                 '</div>'
             )).join('');
