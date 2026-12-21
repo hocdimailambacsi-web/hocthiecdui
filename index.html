@@ -333,6 +333,24 @@
                 <p id="gas-status" class="text-xs text-slate-500"></p>
             </div>
 
+            <!-- Cấu hình Gemini API Key -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+                <div>
+                    <h2 class="text-base font-bold text-slate-900">Kết nối Gemini API (Đọc ảnh &amp; Giải thích sâu)</h2>
+                    <p class="text-xs text-slate-500 mt-0.5">Key chỉ lưu riêng trên trình duyệt của thiết bị này, không bị lộ lên GitHub.</p>
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-600 mb-1">Gemini API Key (bắt đầu bằng AIza...)</label>
+                    <input id="gemini-key-input" type="password" placeholder="Dán API Key từ Google AI Studio vào đây..." class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-mono focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button onclick="saveGeminiKey()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition">
+                        Lưu API Key
+                    </button>
+                </div>
+                <p id="gemini-key-status" class="text-xs text-slate-500"></p>
+            </div>
+
             <!-- Sao lưu JSON & Khôi phục -->
             <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
                 <h2 class="text-base font-bold text-slate-900">Sao lưu &amp; Khôi phục</h2>
@@ -548,8 +566,9 @@
            ========================================= */
         const STORAGE_KEY = 'snapcard_ai_v2_data';
         const GAS_URL_KEY = 'snapcard_ai_gas_url';
+        const GEMINI_KEY_STORAGE = 'snapcard_ai_gemini_key';
         const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbxZuLSZ0N6CDTSjr0GWaqQwby4oLJ18PCC7zEU3viVE8Pmz5mJAkgAyaaVLTS3cV1g0tQ/exec';
-        const apiKey = ''; // Runtime tự cung cấp khi dùng Gemini API
+        const apiKey = '';
         let appData = { decks: [], cards: [] };
         let gasPushTimer = null;
         let currentDeckId = null;
@@ -700,6 +719,30 @@
                 const savedUrl = localStorage.getItem(GAS_URL_KEY) || DEFAULT_GAS_URL;
                 const input = document.getElementById('gas-url-input');
                 if (input) input.value = savedUrl;
+
+                const savedKey = localStorage.getItem(GEMINI_KEY_STORAGE) || '';
+                const keyInput = document.getElementById('gemini-key-input');
+                if (keyInput) keyInput.value = savedKey;
+            } catch (e) {}
+        }
+
+        function getActiveApiKey() {
+            const input = document.getElementById('gemini-key-input');
+            const fromInput = input ? (input.value || '').trim() : '';
+            if (fromInput) return fromInput;
+            try {
+                return (localStorage.getItem(GEMINI_KEY_STORAGE) || '').trim() || apiKey;
+            } catch (e) {
+                return apiKey;
+            }
+        }
+
+        function saveGeminiKey() {
+            const val = (document.getElementById('gemini-key-input').value || '').trim();
+            try {
+                localStorage.setItem(GEMINI_KEY_STORAGE, val);
+                document.getElementById('gemini-key-status').textContent = val ? 'Đã lưu Gemini API Key trên trình duyệt này.' : 'Đã xóa API Key.';
+                showToast(val ? 'Đã lưu Gemini API Key!' : 'Đã xóa API Key.');
             } catch (e) {}
         }
 
@@ -1250,7 +1293,7 @@
             const prompt = 'Hãy giải thích ngắn gọn (3-4 gạch đầu dòng súc tích) bản chất kiến thức hoặc điểm dễ nhầm lẫn cho thẻ sau bằng tiếng Việt:\n- Câu hỏi: ' + card.front + '\n- Đáp án: ' + card.back;
 
             try {
-                const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=' + apiKey;
+                const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=' + getActiveApiKey();
                 const resp = await fetch(url, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -1263,7 +1306,7 @@
                 card.aiExplain = text.trim();
             } catch (e) {
                 // Fallback giải thích giả lập rõ ràng khi offline/không có API key
-                card.aiExplain = '• Điểm cốt lõi: ' + card.back.split('\n')[0] + '\n• Mẹo nhớ: Liên hệ trực tiếp với từ khóa gợi ý "' + (card.hint || 'trọng tâm') + '" để truy xuất nhanh hơn khi ôn xen kẽ.\n• (Đang dùng chế độ giải thích ngoại tuyến vì chưa kết nối Gemini API).';
+                card.aiExplain = '• Điểm cốt lõi: ' + card.back.split('\n')[0] + '\n• Mẹo nhớ: Liên hệ trực tiếp với từ khóa gợi ý "' + (card.hint || 'trọng tâm') + '" để truy xuất nhanh hơn khi ôn xen kẽ.\n• (Đang dùng chế độ giải thích ngoại tuyến — hãy dán Gemini API Key trong tab Cài đặt / Đồng bộ).';
             } finally {
                 saveStorage();
                 box.textContent = card.aiExplain;
@@ -1371,7 +1414,7 @@
             });
 
             try {
-                const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=' + apiKey;
+                const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=' + getActiveApiKey();
                 const resp = await fetch(url, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
