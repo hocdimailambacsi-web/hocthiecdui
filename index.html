@@ -156,6 +156,8 @@
                 <option value="20">20 thẻ</option>
                 <option value="25">25 thẻ</option>
                 <option value="30">30 thẻ</option>
+                <option value="40">40 thẻ</option>
+                <option value="50">50 thẻ</option>
               </select>
             </div>
 
@@ -828,7 +830,7 @@
                 <span>${typeLabel(c.type)}</span>
                 ${c.flagged ? `<span class="text-rose-500">🚩</span>` : ""}
               </div>
-              <div class="text-sm font-semibold text-slate-900">${escapeHtml(c.front)}</div>
+              <div class="text-sm font-semibold text-slate-900">${escapeHtml(formatFrontText(c))}</div>
               <div class="text-xs text-slate-600 line-clamp-2">${escapeHtml(c.back)}</div>
             </div>
             <button onclick="deleteCard('${escapeAttr(c.id)}', '${escapeAttr(deckId)}')" class="shrink-0 text-xs text-rose-600 hover:underline">Xóa</button>
@@ -1031,16 +1033,17 @@
 
       const prompt = `Bạn là chuyên gia giáo dục tạo flashcard bằng tiếng Việt.
 Từ nội dung được cung cấp, hãy tạo đúng ${count} flashcard chất lượng cao.
+YÊU CẦU QUAN TRỌNG: Bất kể số lượng là ${count} thẻ, bạn PHẢI quét và phân bổ đều để BAO PHỦ ĐẦY ĐỦ các ý chính, khái niệm cốt lõi, phân loại, cơ chế, chỉ định/lưu ý quan trọng của toàn bộ bài học (không được chỉ tập trung vào đoạn đầu hoặc bỏ sót phần cuối).
 TỰ ĐỘNG ĐA DẠNG HÓA kiểu câu hỏi kết hợp giữa:
 - "basic": Hỏi - Đáp trực tiếp
-- "cloze": Điền khuyết dạng {{từ khóa}}
+- "cloze": Điền khuyết — dùng dấu [...] ở chỗ trống trong "front" (TUYỆT ĐỐI KHÔNG ghi đáp án trong ngoặc {{...}} ở mặt trước!)
 - "scenario": Tình huống / ứng dụng thực tế ngắn
 ${includeContrast ? '- "contrast": Bắt buộc thêm 1–2 thẻ Bẫy phân biệt so sánh A vs B dễ nhầm.' : ''}
 
 Trả về ĐÚNG một mảng JSON (không bọc markdown), mỗi phần tử:
 {
   "type": "basic" | "cloze" | "scenario" | "contrast",
-  "front": "Câu hỏi ngắn gọn, rõ ràng",
+  "front": "Câu hỏi ngắn gọn, rõ ràng (với cloze phải dùng [...])",
   "back": "Đáp án súc tích, chính xác",
   "hint": "Gợi ý 1 dòng ngắn",
   "snippet": "Trích dẫn ngắn nguyên văn từ nguồn nếu có"
@@ -1326,7 +1329,7 @@ ${sourceText ? `\nGhi chú bổ sung:\n${sourceText}` : ""}`;
       document.getElementById("cardSubjectBadge").textContent = deck.subject || "Chung";
       document.getElementById("cardTypeBadge").textContent = typeLabel(card.type);
       document.getElementById("cardDeckBadgeBack").textContent = deck.name;
-      document.getElementById("cardFrontText").textContent = card.front;
+      document.getElementById("cardFrontText").textContent = formatFrontText(card);
       document.getElementById("cardBackText").textContent = card.back;
       document.getElementById("btnFlagCard").textContent = card.flagged ? "🚩" : "🏳️";
 
@@ -1623,6 +1626,12 @@ ${sourceText ? `\nGhi chú bổ sung:\n${sourceText}` : ""}`;
       if (t === "scenario") return "💡 Tình huống";
       if (t === "occlusion") return "🎯 Che vùng ảnh";
       return "Hỏi - Đáp";
+    }
+
+    function formatFrontText(card) {
+      const text = String((card && card.front) || "");
+      // Ẩn mọi đáp án dạng {{...}} ở mặt trước (đặc biệt cho thẻ điền khuyết cũ và mới)
+      return text.replace(/\{\{[^}]+\}\}/g, "[...]");
     }
 
     function escapeHtml(s) {
