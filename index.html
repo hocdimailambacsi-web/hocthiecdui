@@ -98,10 +98,11 @@
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 class="text-lg font-bold text-slate-900">Tạo Flashcard mới</h2>
-            <p class="text-xs sm:text-sm text-slate-500">AI tự đa dạng hóa kiểu câu hỏi (Hỏi-Đáp, Điền khuyết, Tình huống, Bẫy phân biệt)</p>
+            <p class="text-xs sm:text-sm text-slate-500">Hỗ trợ tạo tự động bằng AI, che vùng ảnh, hoặc nhập trực tiếp Excel giữ nguyên 100% thông tin</p>
           </div>
-          <div class="flex bg-slate-100 p-1 rounded-2xl text-xs sm:text-sm">
+          <div class="flex flex-wrap bg-slate-100 p-1 rounded-2xl text-xs sm:text-sm gap-1">
             <button onclick="switchCreateTab('ai')" id="ctab-ai" class="px-3 py-1.5 rounded-xl font-semibold bg-white text-slate-900 shadow-sm">Từ ảnh / Tài liệu (AI)</button>
+            <button onclick="switchCreateTab('excel')" id="ctab-excel" class="px-3 py-1.5 rounded-xl font-medium text-slate-600">📊 Nhập Excel (giữ đủ)</button>
             <button onclick="switchCreateTab('occlusion')" id="ctab-occlusion" class="px-3 py-1.5 rounded-xl font-medium text-slate-600">Che vùng ảnh</button>
           </div>
         </div>
@@ -198,12 +199,82 @@
           <div class="flex flex-wrap items-center justify-between gap-2 mt-3">
             <select id="manualType" class="px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white">
               <option value="basic">Hỏi - Đáp (Basic)</option>
+              <option value="vocab">📖 Từ vựng (Vocab)</option>
               <option value="contrast">⚖️ Bẫy phân biệt (Contrast)</option>
               <option value="cloze">Điền khuyết (Cloze)</option>
             </select>
             <button onclick="addManualCard()" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold">Lưu thẻ thủ công</button>
           </div>
         </details>
+      </div>
+
+      <!-- SUB-PANEL: DIRECT LOSSLESS EXCEL IMPORT -->
+      <div id="create-panel-excel" class="hidden bg-white/95 rounded-3xl border border-emerald-200/80 p-5 shadow-sm space-y-4">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 class="font-bold text-slate-900 text-base">Nhập Excel trực tiếp — Giữ nguyên 100% thông tin</h3>
+            <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+              Không qua AI tóm tắt (không mất IPA, gốc từ, mẹo nhớ, ví dụ học thuật). Hỗ trợ file từ vựng y khoa 2 sheet (<code class="text-[11px] bg-slate-100 px-1 rounded">TuVung_SnapCard</code> &amp; <code class="text-[11px] bg-slate-100 px-1 rounded">GocTu_TongHop</code>) hoặc bảng <code class="text-[11px] bg-slate-100 px-1 rounded">Front / Back</code> bất kỳ.
+            </p>
+          </div>
+          <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">0 API Key · 100% Lossless</span>
+        </div>
+
+        <label class="flex flex-col items-center justify-center border-2 border-dashed border-emerald-300 hover:border-emerald-500 rounded-2xl p-6 cursor-pointer bg-emerald-50/40 transition text-center">
+          <span class="text-2xl mb-1">📊</span>
+          <span class="text-sm font-semibold text-emerald-900">Chọn file Excel (.xlsx, .xls, .csv)</span>
+          <span class="text-xs text-emerald-700/80 mt-0.5">Tự động nhận diện dòng tiêu đề và ánh xạ đầy đủ từng cột</span>
+          <input id="directExcelInput" type="file" accept=".xlsx,.xls,.csv" onchange="handleDirectExcelSelect(event)" class="hidden" />
+        </label>
+
+        <!-- Import Options -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <label class="flex items-start gap-2.5 p-3 rounded-2xl bg-slate-50 border border-slate-200 cursor-pointer">
+            <input id="excelShowIpaFront" type="checkbox" checked onchange="reRenderExcelPreview()" class="mt-0.5 rounded text-emerald-600 focus:ring-emerald-500" />
+            <div>
+              <p class="font-semibold text-slate-800">Hiện phiên âm IPA ở mặt trước</p>
+              <p class="text-slate-500 mt-0.5">Bỏ chọn nếu bạn muốn tự đoán cách đọc trước khi lật thẻ.</p>
+            </div>
+          </label>
+          <label class="flex items-start gap-2.5 p-3 rounded-2xl bg-slate-50 border border-slate-200 cursor-pointer">
+            <input id="excelHintEtymology" type="checkbox" checked onchange="reRenderExcelPreview()" class="mt-0.5 rounded text-emerald-600 focus:ring-emerald-500" />
+            <div>
+              <p class="font-semibold text-slate-800">Đưa Phân tích gốc từ vào nút "💡 Gợi ý"</p>
+              <p class="text-slate-500 mt-0.5">Vẫn luôn lưu đầy đủ ở mặt sau để không bao giờ mất dữ liệu.</p>
+            </div>
+          </label>
+          <label class="flex items-start gap-2.5 p-3 rounded-2xl bg-slate-50 border border-slate-200 cursor-pointer">
+            <input id="excelSplitByDay" type="checkbox" class="mt-0.5 rounded text-emerald-600 focus:ring-emerald-500" />
+            <div>
+              <p class="font-semibold text-slate-800">Tự tách bộ thẻ theo cột "Ngày"</p>
+              <p class="text-slate-500 mt-0.5">Ví dụ tự tạo riêng bộ "Ngày 1" và "Ngày 2" thay vì gộp chung.</p>
+            </div>
+          </label>
+          <label class="flex items-start gap-2.5 p-3 rounded-2xl bg-slate-50 border border-slate-200 cursor-pointer">
+            <input id="excelIncludeRootsSheet" type="checkbox" checked onchange="reRenderExcelPreview()" class="mt-0.5 rounded text-emerald-600 focus:ring-emerald-500" />
+            <div>
+              <p class="font-semibold text-slate-800">Nhập thêm sheet "GocTu_TongHop" (nếu có)</p>
+              <p class="text-slate-500 mt-0.5">Tạo thêm thẻ học tiền tố/gốc từ/hậu tố từ sheet thứ 2.</p>
+            </div>
+          </label>
+          <label class="flex items-start gap-2.5 p-3 rounded-2xl bg-slate-50 border border-slate-200 cursor-pointer sm:col-span-2">
+            <input id="excelSkipDuplicates" type="checkbox" checked class="mt-0.5 rounded text-emerald-600 focus:ring-emerald-500" />
+            <div>
+              <p class="font-semibold text-slate-800">Bỏ qua từ trùng lặp đã có trong bộ thẻ đích</p>
+              <p class="text-slate-500 mt-0.5">Tránh tạo trùng nếu bạn lỡ nhập lại cùng một file Excel.</p>
+            </div>
+          </label>
+        </div>
+
+        <div id="excelParseSummary" class="hidden text-xs sm:text-sm p-3.5 rounded-2xl bg-emerald-50 text-emerald-900 border border-emerald-200 space-y-1"></div>
+        <div id="excelPreviewWrap" class="hidden space-y-2 max-h-80 overflow-y-auto pr-1"></div>
+
+        <div class="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-slate-100">
+          <button onclick="clearExcelBuffer()" id="btnClearExcel" class="hidden px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold">Xóa bản xem trước</button>
+          <button onclick="commitDirectExcelImport()" id="btnCommitExcel" disabled class="px-5 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-semibold text-sm shadow-sm shadow-emerald-200 transition">
+            ✅ Nhập toàn bộ vào Bộ thẻ
+          </button>
+        </div>
       </div>
 
       <!-- SUB-PANEL: IMAGE OCCLUSION -->
@@ -322,23 +393,26 @@
 
       <!-- 3D Flip Card -->
       <div id="flashcardStage" class="perspective-1000">
-        <div id="flashcardInner" onclick="flipCard()" class="transform-style-3d relative w-full min-h-[340px] cursor-pointer">
+        <div id="flashcardInner" onclick="flipCard()" class="transform-style-3d relative w-full min-h-[350px] cursor-pointer">
           <!-- Front -->
-          <div class="backface-hidden bg-white rounded-3xl border border-slate-200 shadow-sm p-6 sm:p-8 flex flex-col justify-between min-h-[340px]">
+          <div class="backface-hidden bg-white rounded-3xl border border-slate-200 shadow-sm p-6 sm:p-8 flex flex-col justify-between min-h-[350px]">
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-1.5">
                 <span id="cardSubjectBadge" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700"></span>
                 <span id="cardTypeBadge" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700"></span>
               </div>
-              <button onclick="event.stopPropagation(); toggleCardFlag()" id="btnFlagCard" class="text-sm px-2 py-1 rounded-lg hover:bg-slate-100 transition" title="Gắn cờ thẻ quan trọng">🏳️</button>
+              <div class="flex items-center gap-1">
+                <button onclick="event.stopPropagation(); speakCurrentWord()" id="btnSpeakCard" class="hidden text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 transition" title="Nghe phát âm tiếng Anh">🔊 Nghe</button>
+                <button onclick="event.stopPropagation(); toggleCardFlag()" id="btnFlagCard" class="text-sm px-2 py-1 rounded-lg hover:bg-slate-100 transition" title="Gắn cờ thẻ quan trọng">🏳️</button>
+              </div>
             </div>
 
             <div class="my-6 text-center space-y-4">
-              <div id="cardFrontText" class="text-lg sm:text-2xl font-bold text-slate-900 leading-snug"></div>
+              <div id="cardFrontText" class="text-lg sm:text-2xl font-bold text-slate-900 leading-snug whitespace-pre-line"></div>
               <div id="cardFrontImageWrap" class="hidden flex justify-center">
                 <canvas id="studyOccCanvas" class="max-w-full rounded-xl border border-slate-200"></canvas>
               </div>
-              <div id="hintBox" class="hidden text-sm bg-amber-50 text-amber-900 border border-amber-200 rounded-2xl p-3"></div>
+              <div id="hintBox" class="hidden text-sm bg-amber-50 text-amber-900 border border-amber-200 rounded-2xl p-3 text-left"></div>
             </div>
 
             <div class="flex items-center justify-between gap-2 pt-3 border-t border-slate-100">
@@ -355,11 +429,11 @@
             </div>
 
             <div class="my-4 space-y-4">
-              <div id="cardBackText" class="text-base sm:text-lg font-semibold text-slate-900 leading-relaxed whitespace-pre-line"></div>
+              <div id="cardBackText" class="text-sm sm:text-base font-medium text-slate-900 leading-relaxed whitespace-pre-line"></div>
               <div id="cardBackImageWrap" class="hidden flex justify-center">
                 <img id="studyBackImg" class="max-w-full max-h-56 rounded-xl border border-slate-200" alt="Ảnh sơ đồ" />
               </div>
-              <blockquote id="cardSnippetBox" class="hidden border-l-4 border-slate-300 pl-3 py-1 text-xs italic text-slate-600 bg-slate-50 rounded-r-lg"></blockquote>
+              <blockquote id="cardSnippetBox" class="hidden border-l-4 border-indigo-300 pl-3 py-1.5 text-xs italic text-slate-700 bg-slate-50 rounded-r-lg whitespace-pre-line"></blockquote>
               <div id="aiExplainBox" class="hidden ai-md text-sm bg-indigo-50 text-indigo-950 border border-indigo-200 rounded-2xl p-4 leading-relaxed"></div>
             </div>
 
@@ -478,6 +552,16 @@
     // Upload buffers
     let selectedBookImages = [];
     let attachedDocs = []; // { name, type, mimeType, data, text }
+
+    // Direct Excel import buffer
+    let excelImportBuffer = {
+      fileName: "",
+      vocabSheetName: "",
+      rootsSheetName: "",
+      vocabRows: [], // parsed structured vocab objects
+      rootRows: [],  // parsed structured root objects
+      detectedMode: "" // "medical_vocab" | "generic_fb"
+    };
 
     // Occlusion state
     let occImageObj = null;
@@ -720,14 +804,369 @@
     }
 
     function switchCreateTab(tab) {
-      document.getElementById("create-panel-ai").classList.toggle("hidden", tab !== "ai");
-      document.getElementById("create-panel-occlusion").classList.toggle("hidden", tab !== "occlusion");
-      document.getElementById("ctab-ai").className = tab === "ai"
-        ? "px-3 py-1.5 rounded-xl font-semibold bg-white text-slate-900 shadow-sm"
-        : "px-3 py-1.5 rounded-xl font-medium text-slate-600";
-      document.getElementById("ctab-occlusion").className = tab === "occlusion"
-        ? "px-3 py-1.5 rounded-xl font-semibold bg-white text-slate-900 shadow-sm"
-        : "px-3 py-1.5 rounded-xl font-medium text-slate-600";
+      const tabs = ["ai", "excel", "occlusion"];
+      tabs.forEach(t => {
+        document.getElementById("create-panel-" + t).classList.toggle("hidden", tab !== t);
+        document.getElementById("ctab-" + t).className = tab === t
+          ? "px-3 py-1.5 rounded-xl font-semibold bg-white text-slate-900 shadow-sm"
+          : "px-3 py-1.5 rounded-xl font-medium text-slate-600";
+      });
+    }
+
+    // =========================================================
+    // DIRECT LOSSLESS EXCEL IMPORT (NO AI, 100% DATA PRESERVED)
+    // =========================================================
+    function normHeader(s) {
+      return String(s || "")
+        .toLowerCase()
+        .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+        .replace(/đ/g, "d")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
+    function findColIdx(normHeaders, patterns) {
+      for (const p of patterns) {
+        const idx = normHeaders.findIndex(h => h.includes(p));
+        if (idx !== -1) return idx;
+      }
+      return -1;
+    }
+
+    function findHeaderRow(aoa, requiredAny) {
+      const limit = Math.min(aoa.length, 10);
+      for (let r = 0; r < limit; r++) {
+        const row = (aoa[r] || []).map(normHeader);
+        const hits = requiredAny.filter(pat => row.some(h => h.includes(pat))).length;
+        if (hits >= 2) return r;
+      }
+      return -1;
+    }
+
+    async function handleDirectExcelSelect(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      if (typeof XLSX === "undefined") {
+        showToast("Chưa tải được thư viện đọc Excel.");
+        return;
+      }
+
+      try {
+        const buf = await file.arrayBuffer();
+        const wb = XLSX.read(buf, { type: "array" });
+
+        excelImportBuffer = {
+          fileName: file.name,
+          vocabSheetName: "",
+          rootsSheetName: "",
+          vocabRows: [],
+          rootRows: [],
+          detectedMode: ""
+        };
+
+        // 1. Parse main vocab / flashcard sheet
+        for (const sName of wb.SheetNames) {
+          const aoa = XLSX.utils.sheet_to_json(wb.Sheets[sName], { header: 1, defval: "" });
+          if (aoa.length < 2) continue;
+
+          // Check if it's our Roots summary sheet
+          const rootHdrRow = findHeaderRow(aoa, ["tien to", "nguon goc", "y nghia", "minh hoa"]);
+          if (rootHdrRow !== -1 && (normHeader(sName).includes("goctu") || normHeader(sName).includes("goc tu") || aoa[rootHdrRow].length <= 5)) {
+            const nh = aoa[rootHdrRow].map(normHeader);
+            const iRoot = findColIdx(nh, ["tien to", "goc tu", "hau to"]);
+            const iOrigin = findColIdx(nh, ["nguon goc", "origin"]);
+            const iMeaning = findColIdx(nh, ["y nghia", "meaning", "nghia"]);
+            const iEx = findColIdx(nh, ["minh hoa", "example", "tu vung"]);
+            const parsedRoots = [];
+            for (let r = rootHdrRow + 1; r < aoa.length; r++) {
+              const row = aoa[r] || [];
+              const root = String(row[iRoot] ?? "").trim();
+              const meaning = String(row[iMeaning] ?? "").trim();
+              if (!root && !meaning) continue;
+              parsedRoots.push({
+                root,
+                origin: iOrigin >= 0 ? String(row[iOrigin] ?? "").trim() : "",
+                meaning,
+                examples: iEx >= 0 ? String(row[iEx] ?? "").trim() : ""
+              });
+            }
+            if (parsedRoots.length > 0 && !excelImportBuffer.rootsSheetName) {
+              excelImportBuffer.rootsSheetName = sName;
+              excelImportBuffer.rootRows = parsedRoots;
+              continue;
+            }
+          }
+
+          // Check medical vocabulary format
+          const medHdrRow = findHeaderRow(aoa, ["tu vung", "nghia", "ipa", "goc tu", "phien am"]);
+          if (medHdrRow !== -1 && !excelImportBuffer.vocabSheetName) {
+            const nh = aoa[medHdrRow].map(normHeader);
+            const map = {
+              day: findColIdx(nh, ["ngay", "day", "buoi"]),
+              specialty: findColIdx(nh, ["chuyen nganh", "specialty", "nhom", "chu de"]),
+              word: findColIdx(nh, ["tu vung", "word", "term", "thuat ngu"]),
+              pos: findColIdx(nh, ["loai tu", "pos", "tu loai"]),
+              ipa: findColIdx(nh, ["phien am", "ipa", "cach doc"]),
+              meaning: findColIdx(nh, ["nghia tieng viet", "nghia", "meaning"]),
+              etymology: findColIdx(nh, ["phan tich goc tu", "goc tu", "tien to", "etymology", "cau tao"]),
+              mnemonic: findColIdx(nh, ["meo nho", "mnemonic", "ghi nho"]),
+              exEn: findColIdx(nh, ["vi du hoc thuat", "vi du (en)", "example en", "vi du en"]),
+              exVi: findColIdx(nh, ["dich vi du", "dich (vi)", "example vi", "dich"]),
+            };
+            const parsed = [];
+            for (let r = medHdrRow + 1; r < aoa.length; r++) {
+              const row = aoa[r] || [];
+              const word = map.word >= 0 ? String(row[map.word] ?? "").trim() : "";
+              const meaning = map.meaning >= 0 ? String(row[map.meaning] ?? "").trim() : "";
+              if (!word && !meaning) continue;
+              parsed.push({
+                day: map.day >= 0 ? String(row[map.day] ?? "").trim() : "",
+                specialty: map.specialty >= 0 ? String(row[map.specialty] ?? "").trim() : "",
+                word,
+                pos: map.pos >= 0 ? String(row[map.pos] ?? "").trim() : "",
+                ipa: map.ipa >= 0 ? String(row[map.ipa] ?? "").trim() : "",
+                meaning,
+                etymology: map.etymology >= 0 ? String(row[map.etymology] ?? "").trim() : "",
+                mnemonic: map.mnemonic >= 0 ? String(row[map.mnemonic] ?? "").trim() : "",
+                exEn: map.exEn >= 0 ? String(row[map.exEn] ?? "").trim() : "",
+                exVi: map.exVi >= 0 ? String(row[map.exVi] ?? "").trim() : "",
+              });
+            }
+            if (parsed.length > 0) {
+              excelImportBuffer.vocabSheetName = sName;
+              excelImportBuffer.vocabRows = parsed;
+              excelImportBuffer.detectedMode = "medical_vocab";
+              continue;
+            }
+          }
+
+          // Fallback: generic Front / Back Excel
+          const genHdrRow = findHeaderRow(aoa, ["front", "back", "mat truoc", "mat sau", "cau hoi", "dap an"]);
+          if (genHdrRow !== -1 && !excelImportBuffer.vocabSheetName) {
+            const nh = aoa[genHdrRow].map(normHeader);
+            const iFront = findColIdx(nh, ["front", "mat truoc", "cau hoi", "question"]);
+            const iBack = findColIdx(nh, ["back", "mat sau", "dap an", "answer"]);
+            const iHint = findColIdx(nh, ["hint", "goi y"]);
+            const iSnip = findColIdx(nh, ["snippet", "vi du", "trich dan", "example"]);
+            const parsed = [];
+            for (let r = genHdrRow + 1; r < aoa.length; r++) {
+              const row = aoa[r] || [];
+              const front = iFront >= 0 ? String(row[iFront] ?? "").trim() : "";
+              const back = iBack >= 0 ? String(row[iBack] ?? "").trim() : "";
+              if (!front && !back) continue;
+              parsed.push({
+                front,
+                back,
+                hint: iHint >= 0 ? String(row[iHint] ?? "").trim() : "",
+                snippet: iSnip >= 0 ? String(row[iSnip] ?? "").trim() : ""
+              });
+            }
+            if (parsed.length > 0) {
+              excelImportBuffer.vocabSheetName = sName;
+              excelImportBuffer.vocabRows = parsed;
+              excelImportBuffer.detectedMode = "generic_fb";
+            }
+          }
+        }
+
+        if (excelImportBuffer.vocabRows.length === 0 && excelImportBuffer.rootRows.length === 0) {
+          showToast("Không nhận diện được cột dữ liệu hợp lệ trong file Excel.");
+          clearExcelBuffer();
+          return;
+        }
+
+        reRenderExcelPreview();
+        showToast(`Đã đọc ${excelImportBuffer.vocabRows.length + excelImportBuffer.rootRows.length} mục từ file Excel (chưa lưu).`);
+      } catch (err) {
+        showToast("Lỗi đọc file Excel: " + err.message);
+      } finally {
+        e.target.value = "";
+      }
+    }
+
+    function buildCardFromVocabRow(v, deckId, now, idx, showIpaFront, hintEtymology) {
+      const head = v.pos ? `${v.word} (${v.pos})` : v.word;
+      const front = (showIpaFront && v.ipa) ? `${head}\n${v.ipa}` : head;
+
+      const backLines = [];
+      if (v.meaning) backLines.push(`• Nghĩa: ${v.meaning}`);
+      if (!showIpaFront && v.ipa) backLines.push(`• Phiên âm: ${v.ipa}`);
+      if (v.etymology) backLines.push(`• Gốc từ: ${v.etymology}`);
+      if (v.mnemonic) backLines.push(`• Mẹo nhớ: ${v.mnemonic}`);
+      const meta = [v.specialty, v.day].filter(Boolean).join(" · ");
+      if (meta) backLines.push(`• Nhóm: ${meta}`);
+
+      const snippetParts = [];
+      if (v.exEn) snippetParts.push(v.exEn);
+      if (v.exVi) snippetParts.push(`→ ${v.exVi}`);
+
+      return {
+        id: `xv_${now}_${idx}_${Math.floor(Math.random() * 1000)}`,
+        deckId,
+        type: "vocab",
+        front,
+        back: backLines.join("\n"),
+        hint: (hintEtymology && v.etymology) ? `Gốc từ: ${v.etymology}` : "",
+        snippet: snippetParts.join("\n"),
+        aiExplain: "", imageData: "", occlusions: [],
+        interval: 0, repetition: 0, ef: 2.5, dueDate: now, isLearning: false, flagged: false
+      };
+    }
+
+    function buildCardFromRootRow(r, deckId, now, idx) {
+      const backLines = [];
+      if (r.meaning) backLines.push(`• Ý nghĩa: ${r.meaning}`);
+      if (r.origin) backLines.push(`• Nguồn gốc: ${r.origin}`);
+      return {
+        id: `xr_${now}_${idx}_${Math.floor(Math.random() * 1000)}`,
+        deckId,
+        type: "vocab",
+        front: `Gốc từ / phụ tố:\n${r.root}`,
+        back: backLines.join("\n"),
+        hint: r.origin ? `Nguồn gốc: ${r.origin}` : "",
+        snippet: r.examples ? `Ví dụ minh họa: ${r.examples}` : "",
+        aiExplain: "", imageData: "", occlusions: [],
+        interval: 0, repetition: 0, ef: 2.5, dueDate: now, isLearning: false, flagged: false
+      };
+    }
+
+    function reRenderExcelPreview() {
+      const summary = document.getElementById("excelParseSummary");
+      const wrap = document.getElementById("excelPreviewWrap");
+      const btnCommit = document.getElementById("btnCommitExcel");
+      const btnClear = document.getElementById("btnClearExcel");
+
+      const includeRoots = document.getElementById("excelIncludeRootsSheet").checked;
+      const showIpaFront = document.getElementById("excelShowIpaFront").checked;
+      const hintEtymology = document.getElementById("excelHintEtymology").checked;
+
+      const totalVocab = excelImportBuffer.vocabRows.length;
+      const totalRoots = includeRoots ? excelImportBuffer.rootRows.length : 0;
+      const total = totalVocab + totalRoots;
+
+      if (total === 0) {
+        summary.classList.add("hidden");
+        wrap.classList.add("hidden");
+        btnClear.classList.add("hidden");
+        btnCommit.disabled = true;
+        return;
+      }
+
+      summary.innerHTML = `
+        <div class="font-bold">📄 ${escapeHtml(excelImportBuffer.fileName)}</div>
+        <div>Sẵn sàng nhập <b>${totalVocab} thẻ từ vựng</b>${excelImportBuffer.vocabSheetName ? ` (sheet <i>${escapeHtml(excelImportBuffer.vocabSheetName)}</i>)` : ""}${totalRoots > 0 ? ` + <b>${totalRoots} thẻ gốc từ</b> (sheet <i>${escapeHtml(excelImportBuffer.rootsSheetName)}</i>)` : ""} — giữ nguyên 100% IPA, gốc từ, mẹo nhớ và ví dụ.</div>
+      `;
+      summary.classList.remove("hidden");
+      btnClear.classList.remove("hidden");
+      btnCommit.disabled = false;
+      btnCommit.textContent = `✅ Nhập ${total} thẻ vào Bộ thẻ`;
+
+      // Show preview of first 6 cards
+      const sample = [];
+      const previewVocab = excelImportBuffer.vocabRows.slice(0, 5);
+      previewVocab.forEach((v, i) => {
+        if (excelImportBuffer.detectedMode === "medical_vocab") {
+          sample.push(buildCardFromVocabRow(v, "preview", 0, i, showIpaFront, hintEtymology));
+        } else {
+          sample.push({ type: "basic", front: v.front, back: v.back, hint: v.hint, snippet: v.snippet });
+        }
+      });
+      if (totalRoots > 0) {
+        sample.push(buildCardFromRootRow(excelImportBuffer.rootRows[0], "preview", 0, 999));
+      }
+
+      wrap.innerHTML = `
+        <p class="text-xs font-semibold text-slate-500">Xem trước ${sample.length} thẻ đầu tiên:</p>
+        ${sample.map(c => `
+          <div class="p-3 rounded-2xl border border-slate-200 bg-slate-50 text-xs space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-bold text-indigo-700">${typeLabel(c.type)}</span>
+              ${c.hint ? `<span class="text-[11px] text-amber-700 truncate max-w-[65%]">💡 ${escapeHtml(c.hint)}</span>` : ""}
+            </div>
+            <div class="font-bold text-slate-900 whitespace-pre-line">${escapeHtml(c.front)}</div>
+            <div class="text-slate-700 whitespace-pre-line">${escapeHtml(c.back)}</div>
+            ${c.snippet ? `<div class="italic text-slate-500 border-l-2 border-indigo-200 pl-2 whitespace-pre-line">${escapeHtml(c.snippet)}</div>` : ""}
+          </div>
+        `).join("")}
+      `;
+      wrap.classList.remove("hidden");
+    }
+
+    function clearExcelBuffer() {
+      excelImportBuffer = { fileName: "", vocabSheetName: "", rootsSheetName: "", vocabRows: [], rootRows: [], detectedMode: "" };
+      document.getElementById("directExcelInput").value = "";
+      reRenderExcelPreview();
+    }
+
+    function getOrCreateDeckByName(name, subject) {
+      const existing = state.decks.find(d => normHeader(d.name) === normHeader(name));
+      if (existing) return existing.id;
+      const id = "deck_" + Date.now() + "_" + Math.floor(Math.random() * 1000);
+      state.decks.push({ id, name, subject: subject || "Từ vựng Y khoa", createdAt: new Date().toISOString() });
+      return id;
+    }
+
+    function commitDirectExcelImport() {
+      const includeRoots = document.getElementById("excelIncludeRootsSheet").checked;
+      const showIpaFront = document.getElementById("excelShowIpaFront").checked;
+      const hintEtymology = document.getElementById("excelHintEtymology").checked;
+      const splitByDay = document.getElementById("excelSplitByDay").checked;
+      const skipDup = document.getElementById("excelSkipDuplicates").checked;
+
+      let baseDeckId = null;
+      if (!splitByDay) {
+        baseDeckId = resolveTargetDeckId();
+        if (!baseDeckId) return;
+      }
+
+      const now = Date.now();
+      let added = 0;
+      let skipped = 0;
+
+      const cardExists = (deckId, frontText) => {
+        const key = normHeader(frontText.split("\n")[0]);
+        return state.cards.some(c => c.deckId === deckId && normHeader(String(c.front || "").split("\n")[0]) === key);
+      };
+
+      excelImportBuffer.vocabRows.forEach((v, idx) => {
+        const deckId = (splitByDay && v.day)
+          ? getOrCreateDeckByName(`Từ vựng Y khoa - ${v.day}`, "Từ vựng Y khoa")
+          : (baseDeckId || resolveTargetDeckId());
+        if (!deckId) return;
+
+        const card = excelImportBuffer.detectedMode === "medical_vocab"
+          ? buildCardFromVocabRow(v, deckId, now, idx, showIpaFront, hintEtymology)
+          : {
+              id: `xg_${now}_${idx}_${Math.floor(Math.random() * 1000)}`,
+              deckId, type: "basic",
+              front: v.front, back: v.back, hint: v.hint || "", snippet: v.snippet || "",
+              aiExplain: "", imageData: "", occlusions: [],
+              interval: 0, repetition: 0, ef: 2.5, dueDate: now, isLearning: false, flagged: false
+            };
+
+        if (skipDup && cardExists(deckId, card.front)) { skipped++; return; }
+        state.cards.push(card);
+        added++;
+      });
+
+      if (includeRoots && excelImportBuffer.rootRows.length > 0) {
+        const rootDeckId = splitByDay
+          ? getOrCreateDeckByName("Gốc từ Y khoa (Latinh/Hy Lạp)", "Từ vựng Y khoa")
+          : (baseDeckId || resolveTargetDeckId());
+        excelImportBuffer.rootRows.forEach((r, idx) => {
+          const card = buildCardFromRootRow(r, rootDeckId, now, idx);
+          if (skipDup && cardExists(rootDeckId, card.front)) { skipped++; return; }
+          state.cards.push(card);
+          added++;
+        });
+      }
+
+      saveAndSchedulePush();
+      renderDashboard();
+      populateTargetDeckSelect();
+      clearExcelBuffer();
+      showToast(`Đã nhập ${added} thẻ (giữ nguyên 100% thông tin)${skipped > 0 ? `, bỏ qua ${skipped} thẻ trùng` : ""}!`, 4500);
+      switchView("dashboard");
     }
 
     // =========================================================
@@ -830,8 +1269,8 @@
                 <span>${typeLabel(c.type)}</span>
                 ${c.flagged ? `<span class="text-rose-500">🚩</span>` : ""}
               </div>
-              <div class="text-sm font-semibold text-slate-900">${escapeHtml(formatFrontText(c))}</div>
-              <div class="text-xs text-slate-600 line-clamp-2">${escapeHtml(c.back)}</div>
+              <div class="text-sm font-semibold text-slate-900 whitespace-pre-line">${escapeHtml(formatFrontText(c))}</div>
+              <div class="text-xs text-slate-600 line-clamp-3 whitespace-pre-line">${escapeHtml(c.back)}</div>
             </div>
             <button onclick="deleteCard('${escapeAttr(c.id)}', '${escapeAttr(deckId)}')" class="shrink-0 text-xs text-rose-600 hover:underline">Xóa</button>
           </div>
@@ -1219,8 +1658,21 @@ ${sourceText ? `\nGhi chú bổ sung:\n${sourceText}` : ""}`;
     }
 
     // =========================================================
-    // STUDY SESSION (ANKI STYLE + UNDO + FLAG + CHAT)
+    // STUDY SESSION (ANKI STYLE + UNDO + FLAG + CHAT + PRONUNCIATION)
     // =========================================================
+    function speakCurrentWord() {
+      const card = studyQueue[0];
+      if (!card || !("speechSynthesis" in window)) return;
+      const firstLine = String(card.front || "").split("\n")[0];
+      const cleanWord = firstLine.replace(/\([^)]*\)/g, "").trim();
+      if (!cleanWord) return;
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(cleanWord);
+      utter.lang = "en-US";
+      utter.rate = 0.9;
+      window.speechSynthesis.speak(utter);
+    }
+
     function startDeckReview(deckId) {
       const all = state.cards.filter(c => c.deckId === deckId);
       const active = all.filter(isCardActiveToday);
@@ -1332,12 +1784,13 @@ ${sourceText ? `\nGhi chú bổ sung:\n${sourceText}` : ""}`;
       document.getElementById("cardFrontText").textContent = formatFrontText(card);
       document.getElementById("cardBackText").textContent = card.back;
       document.getElementById("btnFlagCard").textContent = card.flagged ? "🚩" : "🏳️";
+      document.getElementById("btnSpeakCard").classList.toggle("hidden", card.type !== "vocab");
 
       document.getElementById("hintBox").classList.add("hidden");
       document.getElementById("btnShowHint").classList.toggle("hidden", !card.hint);
 
       const snip = document.getElementById("cardSnippetBox");
-      if (card.snippet) { snip.textContent = `"${card.snippet}"`; snip.classList.remove("hidden"); }
+      if (card.snippet) { snip.textContent = card.type === "vocab" ? card.snippet : `"${card.snippet}"`; snip.classList.remove("hidden"); }
       else snip.classList.add("hidden");
 
       const exp = document.getElementById("aiExplainBox");
@@ -1392,7 +1845,7 @@ ${sourceText ? `\nGhi chú bổ sung:\n${sourceText}` : ""}`;
       const card = studyQueue[0];
       if (!card || !card.hint) return;
       const box = document.getElementById("hintBox");
-      box.textContent = "Gợi ý: " + card.hint;
+      box.textContent = "💡 " + card.hint;
       box.classList.remove("hidden");
     }
 
@@ -1621,6 +2074,7 @@ ${sourceText ? `\nGhi chú bổ sung:\n${sourceText}` : ""}`;
     }
 
     function typeLabel(t) {
+      if (t === "vocab") return "📖 Từ vựng";
       if (t === "contrast") return "⚖️ Bẫy phân biệt";
       if (t === "cloze") return "Điền khuyết";
       if (t === "scenario") return "💡 Tình huống";
